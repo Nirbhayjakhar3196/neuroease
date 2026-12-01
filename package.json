@@ -1,4 +1,11 @@
 {
   "name": "neuroease",
-  "private": true
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "typecheck:contracts": "npm --workspace=@neuroease/contracts run typecheck"
+  }
 }
