@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { getSupabaseAuth, isSupabaseConfigured } from "../../config/database";
+import { getSupabaseAdmin, getSupabaseAuth, isSupabaseConfigured } from "../../config/database";
 import { requireAuth } from "../../middleware/auth.middleware";
 import { validateBody } from "../../middleware/validation.middleware";
 import { AppError, unauthorizedError } from "../../utils/errors";
@@ -26,25 +26,40 @@ authRouter.post("/signup", validateBody(SignupSchema), async (req, res, next) =>
     }
 
     const { email, password, displayName } = req.body as z.infer<typeof SignupSchema>;
-    const supabase = getSupabaseAuth();
+    const admin = getSupabaseAdmin();
+    const authClient = getSupabaseAuth();
 
-    const { data, error } = await supabase.auth.signUp({
+    // Use admin.createUser with email_confirm: true to avoid Supabase's strict built-in email rate limit
+    const { data: created, error: createError } = await admin.auth.admin.createUser({
       email,
       password,
-      options: displayName ? { data: { display_name: displayName } } : undefined,
+      email_confirm: true,
+      user_metadata: displayName ? { display_name: displayName } : undefined,
     });
 
-    if (error) {
-      throw new AppError(400, "VALIDATION_ERROR", error.message);
+    if (createError) {
+      if (createError.message.toLowerCase().includes("already been registered")) {
+        throw new AppError(409, "VALIDATION_ERROR", "An account with this email already exists");
+      }
+      throw new AppError(400, "VALIDATION_ERROR", createError.message);
+    }
+
+    const { data: sessionData, error: loginError } = await authClient.auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (loginError || !sessionData.session) {
+      throw new AppError(500, "INTERNAL_ERROR", loginError?.message ?? "User created, but session login failed");
     }
 
     sendSuccess(
       req,
       res,
       {
-        user: data.user ? { id: data.user.id, email: data.user.email } : null,
-        accessToken: data.session?.access_token ?? null,
-        refreshToken: data.session?.refresh_token ?? null,
+        user: { id: created.user.id, email: created.user.email },
+        accessToken: sessionData.session.access_token,
+        refreshToken: sessionData.session.refresh_token,
       },
       201,
     );
