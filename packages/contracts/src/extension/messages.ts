@@ -2,16 +2,19 @@ import { z } from "zod";
 import { CreateActionMapRequestSchema } from "../api/actionmaps.api";
 import { CreateLibraryItemRequestSchema } from "../api/library.api";
 import { UpdatePreferencesRequestSchema } from "../api/preferences.api";
-import { UnderstandRequestSchema } from "../api/understand.api";
+import { UnderstandActionSchema, UnderstandTextRequestSchema } from "../api/understand.api";
 
-export const UnderstandTextMessageSchema = UnderstandRequestSchema.extend({
+export const UnderstandTextMessageSchema = z.object({
   type: z.literal("UNDERSTAND_TEXT"),
+  action: UnderstandActionSchema,
+  request: UnderstandTextRequestSchema,
   requestId: z.string().min(1),
   selectionId: z.string().min(1),
 });
 
-export const CreateActionMapMessageSchema = CreateActionMapRequestSchema.extend({
+export const CreateActionMapMessageSchema = z.object({
   type: z.literal("CREATE_ACTIONMAP"),
+  request: CreateActionMapRequestSchema,
   requestId: z.string().min(1),
 });
 

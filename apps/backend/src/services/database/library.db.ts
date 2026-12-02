@@ -42,6 +42,28 @@ export async function listLibraryItemsByUser(userId: string): Promise<LibraryIte
   return (data ?? []).map(mapLibraryItemRow);
 }
 
+export async function getLibraryItemByIdForUser(
+  userId: string,
+  itemId: string,
+): Promise<LibraryItem> {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("library_items")
+    .select("*")
+    .eq("id", itemId)
+    .eq("user_id", userId)
+    .maybeSingle<LibraryItemRow>();
+
+  if (error) {
+    throw new AppError(500, "INTERNAL_ERROR", `Failed to fetch library item: ${error.message}`);
+  }
+  if (!data) {
+    throw notFoundError("Library item not found");
+  }
+
+  return mapLibraryItemRow(data);
+}
+
 export async function createLibraryItemForUser(
   userId: string,
   input: CreateLibraryItemRequest,
