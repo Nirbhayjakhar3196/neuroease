@@ -3,12 +3,23 @@ import { useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import type { PointerEvent as ReactPointerEvent , KeyboardEvent as ReactKeyboardEvent} from 'react';
 import Read from './features/Read';
+import SelectionToolbar from '../selection/selectionToolbar';
 
 import {
   applyReadingPreferences,
   resetReadingPreferences,
   type ReadingPreferences,
 } from '../reading/readingEngine';
+
+import {
+  startReadingRuler,
+  stopReadingRuler,
+} from '../reading/readingRuler';
+
+import {
+  startSelectionTracking,
+  type PageSelection,
+} from '../selection/selectionManager';
 
 const destinations = [
   'Home',
@@ -40,9 +51,20 @@ const DEFAULT_READING_PREFERENCES: ReadingPreferences = {
 export default function App({ host }: AppProps) {
   const [expanded, setExpanded] = useState(false);
   const [active, setActive] = useState<Destination>('Home');
+  const [rulerActive, setRulerActive] = useState(false);
   const dragging = useRef(false);
   const [readingPreferences, setReadingPreferences] =
   useState<ReadingPreferences>(DEFAULT_READING_PREFERENCES);
+  const [pageSelection, setPageSelection] =
+  useState<PageSelection | null>(null);
+
+  function handleSelectionAction(
+    action: string,
+    selectedText: string,
+    ) {
+    console.log('NeuroEase action:', action);
+    console.log('Selected text:', selectedText);
+    }
 
   function handleApplyReadingPreferences() {
     applyReadingPreferences(readingPreferences);
@@ -52,6 +74,20 @@ export default function App({ host }: AppProps) {
     resetReadingPreferences();
     setReadingPreferences(DEFAULT_READING_PREFERENCES);
   }
+
+  function handleToggleReadingRuler() {
+    if (rulerActive) {
+        stopReadingRuler();
+        setRulerActive(false);
+        return;
+    }
+
+    startReadingRuler(() => {
+        setRulerActive(false);
+    });
+
+    setRulerActive(true);
+    }
 
   // Keep the toolbox inside the visible browser viewport.
   function clampPosition() {
@@ -187,6 +223,18 @@ function moveWithKeyboard(event: ReactKeyboardEvent<HTMLDivElement>) {
     };
   }, [expanded, host]);
 
+  useEffect(() => {
+    return () => {
+        stopReadingRuler();
+    };
+   }, []);
+
+
+   useEffect(() => {
+    return startSelectionTracking(host, (selection) => {
+        setPageSelection(selection);
+    });
+    }, [host]);
   // Drag the toolbox using its dedicated header.
   function startDrag(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
@@ -465,10 +513,12 @@ function moveWithKeyboard(event: ReactKeyboardEvent<HTMLDivElement>) {
             <main className="neuroease-content">
             {active === 'Read' ? (
                 <Read
-                preferences={readingPreferences}
-                onChange={setReadingPreferences}
-                onApply={handleApplyReadingPreferences}
-                onReset={handleResetReadingPreferences}
+                    preferences={readingPreferences}
+                    onChange={setReadingPreferences}
+                    onApply={handleApplyReadingPreferences}
+                    onReset={handleResetReadingPreferences}
+                    rulerActive={rulerActive}
+                    onToggleRuler={handleToggleReadingRuler}
                 />
             ) : (
                 <>
@@ -493,6 +543,12 @@ function moveWithKeyboard(event: ReactKeyboardEvent<HTMLDivElement>) {
         >
           N
         </button>
+        {pageSelection && (
+        <SelectionToolbar
+            selection={pageSelection}
+            onAction={handleSelectionAction}
+        />
+        )}
       </div>
     </>
   );
