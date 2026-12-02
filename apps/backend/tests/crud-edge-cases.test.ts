@@ -7,6 +7,9 @@ vi.mock("../src/middleware/auth.middleware", () => ({
     req.user = { id: "11111111-1111-4111-8111-111111111111", email: "student@example.edu" };
     next();
   },
+  optionalAuth: (_req: Request, _res: Response, next: NextFunction) => {
+    next();
+  },
 }));
 
 vi.mock("../src/services/database/tasks.db", () => ({

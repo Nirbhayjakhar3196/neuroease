@@ -32,6 +32,13 @@ export const ActionMapStatusSchema = z.enum([
 
 export type ActionMapStatus = z.infer<typeof ActionMapStatusSchema>;
 
+export const DeadlineInfoSchema = z.object({
+  raw: z.string().min(1),
+  normalized: z.string().min(1).nullable().default(null),
+});
+
+export type DeadlineInfo = z.infer<typeof DeadlineInfoSchema>;
+
 export const AmbiguityInfoSchema = z.object({
   isAmbiguous: z.boolean(),
   reason: z.string().min(1),
@@ -42,24 +49,30 @@ export type AmbiguityInfo = z.infer<typeof AmbiguityInfoSchema>;
 
 /**
  * Structured requirement returned by the AI extraction pipeline (before DB persistence).
- * Enforces sourceQuote traceability and explicit ambiguity handling (PRD 5.3, TRD 7.3).
+ * Enforces sourceQuote traceability, mandatory vs optional, dependencies, and ambiguity flags.
  */
 export const ExtractedRequirementSchema = z.object({
+  id: z.string().min(1).optional(),
   description: z.string().min(1).max(1000),
   sourceQuote: z.string().min(1).max(2000),
-  requirementType: RequirementTypeSchema,
-  deadline: z.string().min(1).nullable().default(null),
+  type: RequirementTypeSchema,
+  mandatory: z.boolean().default(true),
   quantity: z.number().nullable().default(null),
   unit: z.string().min(1).nullable().default(null),
+  deadline: DeadlineInfoSchema.nullable().default(null),
   condition: z.string().min(1).nullable().default(null),
+  dependencies: z.array(z.string().min(1)).default([]),
   ambiguity: AmbiguityInfoSchema.nullable().default(null),
+  confidence: z.number().min(0).max(1).default(1),
 });
 
 export type ExtractedRequirement = z.infer<typeof ExtractedRequirementSchema>;
 
 export const ActionMapExtractionResultSchema = z.object({
   suggestedTitle: z.string().min(1).max(200),
+  summary: z.string().min(1).max(1000),
   requirements: z.array(ExtractedRequirementSchema).min(1),
+  ambiguities: z.array(z.string().min(1)).default([]),
 });
 
 export type ActionMapExtractionResult = z.infer<typeof ActionMapExtractionResultSchema>;
