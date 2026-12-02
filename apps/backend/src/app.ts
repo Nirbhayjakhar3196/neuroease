@@ -3,7 +3,6 @@ import express from "express";
 import helmet from "helmet";
 import { env } from "./config/env";
 import { errorHandler, notFoundHandler } from "./middleware/error.middleware";
-import { createRateLimiter } from "./middleware/rateLimit.middleware";
 import { requestIdMiddleware } from "./middleware/requestId.middleware";
 import { apiRouter } from "./routes";
 
@@ -29,7 +28,6 @@ export function createApp() {
     }),
   );
 
-  app.use(createRateLimiter());
   app.use(express.json({ limit: "256kb" }));
 
   app.use("/api", apiRouter);

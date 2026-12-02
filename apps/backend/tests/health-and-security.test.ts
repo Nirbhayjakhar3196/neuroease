@@ -1,6 +1,7 @@
 import request from "supertest";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
+import * as healthDb from "../src/services/database/health.db";
 
 const app = createApp();
 
@@ -16,6 +17,11 @@ describe("Health, Auth & Security Edge Cases", () => {
   });
 
   it("GET /api/health/db fails gracefully with 503 when Supabase is unconfigured", async () => {
+    vi.spyOn(healthDb, "checkDatabaseHealth").mockResolvedValueOnce({
+      connected: false,
+      detail: "Supabase environment variables are not configured",
+    });
+
     const res = await request(app).get("/api/health/db");
 
     expect(res.status).toBe(503);
