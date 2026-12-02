@@ -2,7 +2,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import type { PointerEvent as ReactPointerEvent , KeyboardEvent as ReactKeyboardEvent} from 'react';
+import Read from './features/Read';
 
+import {
+  applyReadingPreferences,
+  resetReadingPreferences,
+  type ReadingPreferences,
+} from '../reading/readingEngine';
 
 const destinations = [
   'Home',
@@ -24,11 +30,28 @@ type AppProps = {
 };
 
 const STORAGE_KEY = 'neuroeasePosition';
+const DEFAULT_READING_PREFERENCES: ReadingPreferences = {
+  fontSize: 18,
+  lineHeight: 1.6,
+  letterSpacing: 0.3,
+  fontFamily: 'Arial, sans-serif',
+};
 
 export default function App({ host }: AppProps) {
   const [expanded, setExpanded] = useState(false);
   const [active, setActive] = useState<Destination>('Home');
   const dragging = useRef(false);
+  const [readingPreferences, setReadingPreferences] =
+  useState<ReadingPreferences>(DEFAULT_READING_PREFERENCES);
+
+  function handleApplyReadingPreferences() {
+    applyReadingPreferences(readingPreferences);
+  }
+
+  function handleResetReadingPreferences() {
+    resetReadingPreferences();
+    setReadingPreferences(DEFAULT_READING_PREFERENCES);
+  }
 
   // Keep the toolbox inside the visible browser viewport.
   function clampPosition() {
@@ -74,6 +97,7 @@ async function resetPosition() {
 }
 
 function moveWithKeyboard(event: ReactKeyboardEvent<HTMLDivElement>) {
+  if (event.target !== event.currentTarget) return;
   const movement = event.shiftKey ? 30 : 10;
 
   let left = host.offsetLeft;
@@ -197,23 +221,17 @@ function moveWithKeyboard(event: ReactKeyboardEvent<HTMLDivElement>) {
     }
 
     async function stopDrag() {
-      if (!dragging.current) return;
+        if (!dragging.current) return;
 
-      dragging.current = false;
+        dragging.current = false;
 
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', stopDrag);
-      window.removeEventListener('pointercancel', stopDrag);
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', stopDrag);
+        window.removeEventListener('pointercancel', stopDrag);
 
-      const position = clampPosition();
-
-      try {
         const position = clampPosition();
         await savePosition(position);
-      } catch (error) {
-        console.error('NeuroEase: Could not save position', error);
-      }
-    }
+        }
 
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', stopDrag);
@@ -332,6 +350,67 @@ function moveWithKeyboard(event: ReactKeyboardEvent<HTMLDivElement>) {
             min-width: 28px;
             min-height: 28px;
         }
+
+        .read-controls {
+        display: grid;
+        gap: 14px;
+        }
+
+        .read-controls h2 {
+        margin: 0;
+        }
+
+        .read-description {
+        margin: 0;
+        color: #62677a;
+        font-size: 12px;
+        line-height: 1.5;
+        }
+
+        .read-control {
+        display: grid;
+        gap: 7px;
+        }
+
+        .read-control label {
+        font-size: 13px;
+        font-weight: 600;
+        }
+
+        .read-control input[type="range"] {
+        width: 100%;
+        cursor: pointer;
+        }
+
+        .read-control select {
+        width: 100%;
+        padding: 9px;
+        border: 1px solid #dedcfb;
+        border-radius: 8px;
+        background: white;
+        color: #25234d;
+        }
+
+        .read-actions {
+        display: flex;
+        gap: 8px;
+        }
+
+        .read-actions button {
+        flex: 1;
+        padding: 10px;
+        border: 1px solid #5145cd;
+        border-radius: 9px;
+        background: #5145cd;
+        color: white;
+        cursor: pointer;
+        font-weight: 600;
+        }
+
+        .read-actions button:last-child {
+        background: white;
+        color: #5145cd;
+        }
       `}</style>
 
       <div className="neuroease-root">
@@ -384,12 +463,24 @@ function moveWithKeyboard(event: ReactKeyboardEvent<HTMLDivElement>) {
             </nav>
 
             <main className="neuroease-content">
-              <h2>{active}</h2>
-              <p>
-                {active === 'Home'
-                  ? 'Welcome to NeuroEase. Your reading companion.'
-                  : `${active} tools will be available here.`}
-              </p>
+            {active === 'Read' ? (
+                <Read
+                preferences={readingPreferences}
+                onChange={setReadingPreferences}
+                onApply={handleApplyReadingPreferences}
+                onReset={handleResetReadingPreferences}
+                />
+            ) : (
+                <>
+                <h2>{active}</h2>
+
+                <p>
+                    {active === 'Home'
+                    ? 'Welcome to NeuroEase. Your reading companion.'
+                    : `${active} tools will be available here.`}
+                </p>
+                </>
+            )}
             </main>
           </section>
         )}
