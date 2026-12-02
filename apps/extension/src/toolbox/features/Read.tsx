@@ -6,6 +6,8 @@ type ReadProps = {
   onChange: (preferences: ReadingPreferences) => void;
   onApply: () => void;
   onReset: () => void;
+  rulerActive: boolean;
+  onToggleRuler: () => void;
 };
 
 export default function Read({
@@ -13,6 +15,8 @@ export default function Read({
   onChange,
   onApply,
   onReset,
+  rulerActive,
+  onToggleRuler,
 }: ReadProps) {
   return (
     <div className="read-controls">
@@ -106,6 +110,41 @@ export default function Read({
           </option>
           <option value="system-ui, sans-serif">System default</option>
         </select>
+      </div>
+
+      <div className="read-ruler">
+        <h2>Reading focus</h2>
+
+        <p className="read-description">
+          Highlight one line at a time to help maintain your place while reading.
+        </p>
+
+        <div className="read-actions">
+          <button
+            type="button"
+            onClick={onToggleRuler}
+            aria-pressed={rulerActive}
+          >
+            {rulerActive ? 'Disable ruler' : 'Enable ruler'}
+          </button>
+        </div>
+
+        {rulerActive && (
+          <p className="read-description" role="status">
+            Ruler is active. Move your mouse or use Alt + Arrow Up/Down.
+            Press Escape to disable it.
+          </p>
+        )}
+      </div>
+
+      <div className="read-actions">
+        <button type="button" onClick={onApply}>
+          Apply
+        </button>
+
+        <button type="button" onClick={onReset}>
+          Reset
+        </button>
       </div>
 
       <div className="read-actions">
