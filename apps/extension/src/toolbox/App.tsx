@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import type { PointerEvent as ReactPointerEvent , KeyboardEvent as ReactKeyboardEvent} from 'react';
 import Read from './features/Read';
-import SelectionToolbar from '../selection/selectionToolbar';
+import SelectionToolbar from '../selection/SelectionToolbar';
 
 import {
   applyReadingPreferences,
@@ -20,6 +20,24 @@ import {
   startSelectionTracking,
   type PageSelection,
 } from '../selection/selectionManager';
+
+import TextActionResult, {
+  type TextActionState,
+  type TextAction,
+} from '../selection/TextActionResult';
+
+import {
+  explainText,
+  simplifyText,
+} from '../services/explainService';
+
+import {
+  speakText,
+  pauseSpeech,
+  resumeSpeech,
+  stopSpeech,
+  setSpeechRate as setSpeechRateInEngine,
+} from '../services/speechService';
 
 const destinations = [
   'Home',
@@ -40,12 +58,20 @@ type AppProps = {
   host: HTMLElement;
 };
 
+type SpeechState =
+  | { status: 'idle' }
+  | { status: 'speaking'; text: string }
+  | { status: 'paused'; text: string }
+  | { status: 'error'; message: string };
+
 const STORAGE_KEY = 'neuroeasePosition';
 const DEFAULT_READING_PREFERENCES: ReadingPreferences = {
   fontSize: 18,
   lineHeight: 1.6,
   letterSpacing: 0.3,
   fontFamily: 'Arial, sans-serif',
+  backgroundColor: '#FFFFFF',
+  textColor: '#222222',
 };
 
 export default function App({ host }: AppProps) {
@@ -57,15 +83,129 @@ export default function App({ host }: AppProps) {
   useState<ReadingPreferences>(DEFAULT_READING_PREFERENCES);
   const [pageSelection, setPageSelection] =
   useState<PageSelection | null>(null);
+  const [textActionState, setTextActionState] =
+    useState<TextActionState | null>(null);
+  const [textActionRect, setTextActionRect] =
+    useState<DOMRect | null>(null);
+  const [speechState, setSpeechState] =
+  useState<SpeechState>({ status: 'idle' });
+  const [speechRate, setSpeechRate] = useState(1);
 
-  function handleSelectionAction(
-    action: string,
-    selectedText: string,
-    ) {
-    console.log('NeuroEase action:', action);
-    console.log('Selected text:', selectedText);
+  
+async function handleSelectionAction(
+  action: TextAction,
+  selectedText: string,
+) {
+  const currentSelection = window.getSelection();
+
+  if (!currentSelection || currentSelection.isCollapsed) {
+    return;
+  }
+
+  const rect = currentSelection.getRangeAt(0).getBoundingClientRect();
+
+  setTextActionRect(rect);
+
+  setTextActionState({
+    status: 'loading',
+    action,
+    selectedText,
+  });
+
+  try {
+    let resultText: string;
+
+    if (action === 'Explain') {
+      const result = await explainText(selectedText);
+      resultText = result.explanation;
+    } else {
+      const result = await simplifyText(selectedText);
+      resultText = result.simplifiedText;
     }
 
+    setTextActionState({
+      status: 'success',
+      action,
+      selectedText,
+      resultText,
+    });
+  } catch (error) {
+    setTextActionState({
+      status: 'error',
+      action,
+      selectedText,
+      message:
+        error instanceof Error
+          ? error.message
+          : `Unable to ${action.toLowerCase()} this text.`,
+    });
+  }
+}
+
+function handleReadAloud(selectedText: string) {
+  setSpeechState({ status: 'idle' });
+
+  speakText(
+    selectedText,
+    {
+      onStart: () => {
+        setSpeechState({
+          status: 'speaking',
+          text: selectedText,
+        });
+      },
+
+      onEnd: () => {
+        setSpeechState({ status: 'idle' });
+      },
+
+      onError: (message) => {
+        setSpeechState({
+          status: 'error',
+          message,
+        });
+      },
+    },
+    speechRate,
+  );
+}
+
+function handlePauseSpeech() {
+  pauseSpeech();
+  setSpeechState((previous) =>
+    previous.status === 'speaking'
+      ? { ...previous, status: 'paused' }
+      : previous,
+  );
+}
+
+function handleResumeSpeech() {
+  resumeSpeech();
+  setSpeechState((previous) =>
+    previous.status === 'paused'
+      ? { ...previous, status: 'speaking' }
+      : previous,
+  );
+}
+
+function handleStopSpeech() {
+  stopSpeech();
+  setSpeechState({ status: 'idle' });
+}
+
+function handleCloseTextAction() {
+  setTextActionState(null);
+  setTextActionRect(null);
+}
+
+function handleRetryTextAction() {
+  if (!textActionState) return;
+
+  void handleSelectionAction(
+    textActionState.action,
+    textActionState.selectedText,
+  );
+}
   function handleApplyReadingPreferences() {
     applyReadingPreferences(readingPreferences);
   }
@@ -235,6 +375,13 @@ function moveWithKeyboard(event: ReactKeyboardEvent<HTMLDivElement>) {
         setPageSelection(selection);
     });
     }, [host]);
+
+    useEffect(() => {
+      return () => {
+        stopReadingRuler();
+        stopSpeech();
+      };
+    }, []);
   // Drag the toolbox using its dedicated header.
   function startDrag(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
@@ -459,6 +606,57 @@ function moveWithKeyboard(event: ReactKeyboardEvent<HTMLDivElement>) {
         background: white;
         color: #5145cd;
         }
+
+        .neuroease-speech-player {
+          position: fixed;
+          bottom: 24px;
+          left: 50%;
+          transform: translateX(-50%);
+          width: 280px;
+          padding: 14px;
+          border: 1px solid #dedcfb;
+          border-radius: 12px;
+          background: white;
+          color: #25234d;
+          box-shadow: 0 5px 24px #0003;
+          z-index: 2147483647;
+        }
+
+        .speech-player-header,
+        .speech-player-controls,
+        .speech-player-speed {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 8px;
+          margin-bottom: 10px;
+        }
+
+        .speech-player-header span {
+          font-size: 11px;
+          color: #5145cd;
+        }
+
+        .speech-player-controls button {
+          flex: 1;
+          padding: 8px;
+          border: 0;
+          border-radius: 7px;
+          background: #5145cd;
+          color: white;
+          cursor: pointer;
+        }
+
+        .speech-player-speed label {
+          font-size: 12px;
+          font-weight: 600;
+        }
+
+        .speech-player-speed select {
+          padding: 6px;
+          border: 1px solid #dedcfb;
+          border-radius: 6px;
+        }
       `}</style>
 
       <div className="neuroease-root">
@@ -544,10 +742,77 @@ function moveWithKeyboard(event: ReactKeyboardEvent<HTMLDivElement>) {
           N
         </button>
         {pageSelection && (
-        <SelectionToolbar
+          <SelectionToolbar
             selection={pageSelection}
             onAction={handleSelectionAction}
-        />
+            onReadAloud={handleReadAloud}
+          />
+        )}
+        {textActionState && textActionRect && (
+          <TextActionResult
+            state={textActionState}
+            rect={textActionRect}
+            onClose={handleCloseTextAction}
+            onRetry={handleRetryTextAction}
+          />
+        )}
+        {speechState.status !== 'idle' && (
+          <section
+            className="neuroease-speech-player"
+            aria-label="Text-to-speech controls"
+          >
+            <div className="speech-player-header">
+              <strong>NeuroEase · Read aloud</strong>
+              <span role="status">
+                {speechState.status === 'speaking'
+                  ? 'Speaking'
+                  : speechState.status === 'paused'
+                    ? 'Paused'
+                    : 'Playback error'}
+              </span>
+            </div>
+
+            {speechState.status === 'error' ? (
+              <p role="alert">{speechState.message}</p>
+            ) : (
+              <>
+                <div className="speech-player-controls">
+                  {speechState.status === 'speaking' ? (
+                    <button type="button" onClick={handlePauseSpeech}>
+                      Pause
+                    </button>
+                  ) : (
+                    <button type="button" onClick={handleResumeSpeech}>
+                      Resume
+                    </button>
+                  )}
+
+                  <button type="button" onClick={handleStopSpeech}>
+                    Stop
+                  </button>
+                </div>
+
+                <div className="speech-player-speed">
+                  <label htmlFor="speech-rate">Reading speed</label>
+
+                  <select
+                    id="speech-rate"
+                    value={speechRate}
+                    onChange={(event) => {
+                      const rate = Number(event.currentTarget.value);
+                      setSpeechRate(rate);
+                      setSpeechRateInEngine(rate);
+                    }}
+                  >
+                    <option value="0.75">0.75×</option>
+                    <option value="1">1×</option>
+                    <option value="1.25">1.25×</option>
+                    <option value="1.5">1.5×</option>
+                  </select>
+                </div>
+              </>
+            )}
+          </section>
         )}
       </div>
     </>

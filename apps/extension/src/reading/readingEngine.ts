@@ -4,6 +4,8 @@ export type ReadingPreferences = {
   lineHeight: number;
   letterSpacing: number;
   fontFamily: string;
+  backgroundColor: string;
+  textColor: string;
 };
 
 type OriginalProperty = {
@@ -16,6 +18,8 @@ type OriginalStyles = {
   lineHeight: OriginalProperty;
   letterSpacing: OriginalProperty;
   fontFamily: OriginalProperty;
+  color: OriginalProperty;
+  backgroundColor: OriginalProperty;
 };
 
 const TEXT_SELECTORS = [
@@ -58,6 +62,8 @@ const DEFAULT_PREFERENCES: ReadingPreferences = {
   lineHeight: 1.6,
   letterSpacing: 0.3,
   fontFamily: 'Arial, sans-serif',
+  backgroundColor: '#FFFFFF',
+  textColor: '#222222',
 };
 
 // Original styles are stored only once per element.
@@ -85,6 +91,8 @@ function getOriginalStyles(element: HTMLElement): OriginalStyles {
     lineHeight: readOriginalProperty(element, 'line-height'),
     letterSpacing: readOriginalProperty(element, 'letter-spacing'),
     fontFamily: readOriginalProperty(element, 'font-family'),
+    color: readOriginalProperty(element, 'color'),
+    backgroundColor: readOriginalProperty(element, 'background-color'),
   };
 }
 
@@ -113,6 +121,8 @@ function restoreElement(element: HTMLElement): void {
   restoreProperty(element, 'line-height', original.lineHeight);
   restoreProperty(element, 'letter-spacing', original.letterSpacing);
   restoreProperty(element, 'font-family', original.fontFamily);
+  restoreProperty(element, 'color', original.color);
+  restoreProperty(element, 'background-color', original.backgroundColor);
 }
 
 function normalizePreferences(
@@ -136,6 +146,8 @@ function normalizePreferences(
     ),
     fontFamily:
       preferences.fontFamily.trim() || DEFAULT_PREFERENCES.fontFamily,
+    backgroundColor: preferences.backgroundColor || '#FFFFFF',
+  textColor: preferences.textColor || '#222222',
   };
 }
 
@@ -179,6 +191,18 @@ function applyToElement(
     'font-family',
     preferences.fontFamily,
     'important',
+  );
+
+  element.style.setProperty(
+    'color',
+    preferences.textColor,
+    'important'
+  );
+
+  element.style.setProperty(
+    'background-color',
+    preferences.backgroundColor,
+    'important'
   );
 }
 
