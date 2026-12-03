@@ -7,37 +7,6 @@ import { AppError } from "../src/utils/errors";
 
 const app = createApp();
 
-describe("POST /api/v1/understand/simplify — Edge & Overload Cases", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it("rejects empty text with 400 VALIDATION_ERROR", async () => {
-    const res = await request(app).post("/api/v1/understand/simplify").send({ selectedText: "   " });
-    expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe("VALIDATION_ERROR");
-  });
-
-  it("returns simplifiedText and preserves originalText", async () => {
-    vi.spyOn(geminiService, "generateStructuredJson").mockResolvedValueOnce({
-      simplifiedText: "The fast growth of digital technology has greatly changed how people communicate.",
-      insufficientContext: false,
-    });
-
-    const inputText = "The rapid proliferation of digital technologies has fundamentally transformed communication.";
-    const res = await request(app)
-      .post("/api/v1/understand/simplify")
-      .send({ selectedText: inputText });
-
-    expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({
-      simplifiedText: "The fast growth of digital technology has greatly changed how people communicate.",
-      originalText: inputText,
-      insufficientContext: false,
-    });
-  });
-});
-
 describe("POST /api/v1/action-map/extract — Edge, Traceability & Overload Cases", () => {
   beforeEach(() => {
     vi.restoreAllMocks();

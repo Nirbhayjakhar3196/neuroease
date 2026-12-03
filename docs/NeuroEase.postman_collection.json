@@ -66,18 +66,6 @@
           }
         },
         {
-          "name": "POST /api/v1/understand/simplify",
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "url": "{{baseUrl}}/api/v1/understand/simplify",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"selectedText\": \"The rapid proliferation of digital technologies has fundamentally transformed communication.\"\n}"
-            }
-          }
-        },
-        {
           "name": "POST /api/v1/understand/vocabulary",
           "request": {
             "method": "POST",

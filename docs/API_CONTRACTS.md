@@ -46,7 +46,6 @@
 | `POST` | `/api/auth/login` | No | `{ email, password }` |
 | `GET` | `/api/auth/me` | Bearer | — |
 | `POST` | `/api/v1/understand/explain` | Optional | `{ selectedText, context? }` (or `{ text }`) |
-| `POST` | `/api/v1/understand/simplify` | Optional | `{ selectedText, context? }` (or `{ text }`) |
 | `POST` | `/api/v1/understand/vocabulary` | Optional | `{ selectedText, context? }` (or `{ text }`) |
 | `POST` | `/api/v1/action-map/extract` | Optional | `{ selectedText, source? }` |
 | `POST` | `/api/v1/actionmaps` | Bearer | `{ selectedText, source?, courseId? }` |
@@ -87,17 +86,6 @@
 }
 ```
 *(Optional/nullable: `context`, `insufficientContext`)*
-
-### `POST /api/v1/understand/simplify`
-**Request:** `{ "selectedText": "The rapid proliferation of digital technologies has fundamentally transformed communication." }`  
-**Response `data`:**
-```json
-{
-  "simplifiedText": "The fast growth of digital technology has greatly changed how people communicate.",
-  "originalText": "The rapid proliferation of digital technologies has fundamentally transformed communication.",
-  "insufficientContext": false
-}
-```
 
 ### `POST /api/v1/understand/vocabulary`
 **Request:** `{ "selectedText": "The organism adapts to its environment through natural selection." }`  
