@@ -46,12 +46,23 @@ export const DEFAULT_RULER_SETTINGS: StoredRulerSettings = {
   opacity: 0.35,
 };
 
+export type ExtensionFeaturePreferences = {
+  syllableAssistanceEnabled: boolean;
+  mathAccessibilityEnabled: boolean;
+};
+
+export const DEFAULT_FEATURE_PREFERENCES: ExtensionFeaturePreferences = {
+  syllableAssistanceEnabled: true,
+  mathAccessibilityEnabled: false,
+};
+
 const KEYS = {
   apiBaseUrl: 'neuroeaseApiBaseUrl',
   authSession: 'neuroeaseAuthSession',
   readingSettings: 'neuroeaseReadingSettings',
   rulerSettings: 'neuroeaseRulerSettings',
   toolbarPinned: 'neuroeaseToolbarPinned',
+  featurePreferences: 'neuroeaseFeaturePreferences',
 } as const;
 
 export function normalizeApiBaseUrl(raw: string): string {
@@ -171,4 +182,32 @@ export async function getToolbarPinned(): Promise<boolean> {
 
 export async function saveToolbarPinned(pinned: boolean): Promise<void> {
   await browser.storage.local.set({ [KEYS.toolbarPinned]: pinned });
+}
+
+export async function getFeaturePreferences(): Promise<ExtensionFeaturePreferences> {
+  try {
+    const stored = await browser.storage.local.get(KEYS.featurePreferences);
+    const raw = stored[KEYS.featurePreferences] as Partial<ExtensionFeaturePreferences> | undefined;
+    if (raw && typeof raw === 'object') {
+      return {
+        syllableAssistanceEnabled:
+          typeof raw.syllableAssistanceEnabled === 'boolean'
+            ? raw.syllableAssistanceEnabled
+            : DEFAULT_FEATURE_PREFERENCES.syllableAssistanceEnabled,
+        mathAccessibilityEnabled:
+          typeof raw.mathAccessibilityEnabled === 'boolean'
+            ? raw.mathAccessibilityEnabled
+            : DEFAULT_FEATURE_PREFERENCES.mathAccessibilityEnabled,
+      };
+    }
+  } catch {
+    // Ignore storage read failure.
+  }
+  return { ...DEFAULT_FEATURE_PREFERENCES };
+}
+
+export async function saveFeaturePreferences(
+  prefs: ExtensionFeaturePreferences,
+): Promise<void> {
+  await browser.storage.local.set({ [KEYS.featurePreferences]: prefs });
 }

@@ -1,12 +1,19 @@
 import { useEffect, useState } from 'react';
 import type { ExplainData, VocabularyData } from '@neuroease/contracts';
 import type { TextActionState } from '../../selection/TextActionResult';
+import type { PdfDocumentInfo } from '../../services/pdfService';
+import { analyzeWordSyllables } from '../../services/syllableService';
+import SyllableBreakdown from '../components/SyllableBreakdown';
 
 type UnderstandPanelProps = {
   mode: 'explain' | 'vocabulary';
   currentSelectionText: string | null;
   lastResult: TextActionState | null;
   authenticated: boolean;
+  syllableEnabled: boolean;
+  pdfInfo: PdfDocumentInfo;
+  onToggleSyllables: () => void;
+  onExtractVisiblePdfText: () => string;
   onRunAction: (mode: 'explain' | 'vocabulary', text: string) => void;
   onReadAloud: (text: string) => void;
   onSaveToLibrary: (input: {
@@ -22,6 +29,10 @@ export default function UnderstandPanel({
   currentSelectionText,
   lastResult,
   authenticated,
+  syllableEnabled,
+  pdfInfo,
+  onToggleSyllables,
+  onExtractVisiblePdfText,
   onRunAction,
   onReadAloud,
   onSaveToLibrary,
@@ -83,6 +94,46 @@ export default function UnderstandPanel({
         </p>
       </div>
 
+      {pdfInfo.kind !== 'not-pdf' && (
+        <div className="ne-pdf-banner" role="note">
+          <strong>PDF Support</strong>
+          <span>{pdfInfo.message}</span>
+          {pdfInfo.kind === 'dom-text-layer' && !currentSelectionText && (
+            <button
+              type="button"
+              className="ne-btn ne-btn-secondary"
+              onClick={() => {
+                const text = onExtractVisiblePdfText();
+                if (text) {
+                  setManualInput(text.slice(0, 8000));
+                }
+              }}
+            >
+              Load visible PDF text
+            </button>
+          )}
+        </div>
+      )}
+
+      {!isExplain && (
+        <div className="ne-toggle-row">
+          <div className="ne-toggle-copy">
+            <strong>Syllable assistance</strong>
+            <span>Show syllable groups and pronunciation for single words.</span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={syllableEnabled}
+            aria-label="Syllable assistance"
+            className={`ne-switch ${syllableEnabled ? 'is-on' : ''}`}
+            onClick={onToggleSyllables}
+          >
+            <span>{syllableEnabled ? 'On' : 'Off'}</span>
+          </button>
+        </div>
+      )}
+
       {currentSelectionText ? (
         <div className="ne-hint-box">
           <strong>Page selection ready:</strong>{' '}
@@ -114,6 +165,16 @@ export default function UnderstandPanel({
           ? 'Analysing...'
           : `${title} ${currentSelectionText ? 'selection' : 'text'}`}
       </button>
+
+      {!isExplain &&
+        activeText &&
+        analyzeWordSyllables(activeText).status !== 'multi-word' && (
+          <SyllableBreakdown
+            word={activeText}
+            enabled={syllableEnabled}
+            onPronounce={onReadAloud}
+          />
+        )}
 
       {matchingResult?.status === 'error' && (
         <div role="alert" className="ne-error-box">
@@ -183,29 +244,44 @@ export default function UnderstandPanel({
               </p>
             ) : (
               <div className="ne-vocab-list">
-                {matchingResult.payload.data.words.map((entry, idx) => (
-                  <article key={`${entry.word}-${idx}`} className="ne-vocab-card">
-                    <div className="ne-vocab-head">
-                      <strong>{entry.word}</strong>
-                      <button
-                        type="button"
-                        className="ne-link-btn"
-                        onClick={() => onReadAloud(`${entry.word}. ${entry.definition}`)}
-                      >
-                        Listen
-                      </button>
-                    </div>
-                    <p className="ne-vocab-def">{entry.definition}</p>
-                    <p className="ne-vocab-ctx">
-                      <span>In context:</span> {entry.contextMeaning}
-                    </p>
-                    {entry.example && (
-                      <p className="ne-vocab-ex">
-                        <span>Example:</span> {entry.example}
+                {matchingResult.payload.data.words.map((entry, idx) => {
+                  const sameAsTopWord =
+                    activeText &&
+                    analyzeWordSyllables(activeText).status !== 'multi-word' &&
+                    entry.word.trim().toLowerCase() ===
+                      activeText.trim().replace(/^[^A-Za-z-]+|[^A-Za-z-]+$/g, '').toLowerCase();
+
+                  return (
+                    <article key={`${entry.word}-${idx}`} className="ne-vocab-card">
+                      <div className="ne-vocab-head">
+                        <strong>{entry.word}</strong>
+                        <button
+                          type="button"
+                          className="ne-link-btn"
+                          onClick={() => onReadAloud(`${entry.word}. ${entry.definition}`)}
+                        >
+                          Listen
+                        </button>
+                      </div>
+                      {!sameAsTopWord && (
+                        <SyllableBreakdown
+                          word={entry.word}
+                          enabled={syllableEnabled}
+                          onPronounce={onReadAloud}
+                        />
+                      )}
+                      <p className="ne-vocab-def">{entry.definition}</p>
+                      <p className="ne-vocab-ctx">
+                        <span>In context:</span> {entry.contextMeaning}
                       </p>
-                    )}
-                  </article>
-                ))}
+                      {entry.example && (
+                        <p className="ne-vocab-ex">
+                          <span>Example:</span> {entry.example}
+                        </p>
+                      )}
+                    </article>
+                  );
+                })}
               </div>
             )}
             {matchingResult.payload.data.words.length > 0 && (

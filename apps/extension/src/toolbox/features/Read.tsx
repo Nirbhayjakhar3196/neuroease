@@ -1,10 +1,14 @@
 import type { ReadingPreferences } from '../../reading/readingEngine';
+import type { PdfDocumentInfo } from '../../services/pdfService';
 
 type ReadProps = {
   enabled: boolean;
   preferences: ReadingPreferences;
+  mathEnabled: boolean;
+  pdfInfo: PdfDocumentInfo;
   onChange: (preferences: ReadingPreferences) => void;
   onToggleEnabled: () => void;
+  onToggleMath: () => void;
   onReset: () => void;
 };
 
@@ -18,12 +22,22 @@ const COLOR_PRESETS = [
 export default function Read({
   enabled,
   preferences,
+  mathEnabled,
+  pdfInfo,
   onChange,
   onToggleEnabled,
+  onToggleMath,
   onReset,
 }: ReadProps) {
   return (
     <div className="ne-panel-stack">
+      {pdfInfo.kind !== 'not-pdf' && (
+        <div className="ne-pdf-banner" role="note">
+          <strong>PDF Document Detected</strong>
+          <span>{pdfInfo.message}</span>
+        </div>
+      )}
+
       <div className="ne-row-between">
         <div>
           <h2 className="ne-panel-title">Reading Preferences</h2>
@@ -217,6 +231,25 @@ export default function Read({
       >
         <strong>Preview</strong>
         <p>Clear typography and balanced contrast help keep your place while reading.</p>
+      </div>
+
+      <div className="ne-toggle-row">
+        <div className="ne-toggle-copy">
+          <strong>Mathematical Accessibility</strong>
+          <span>
+            Improves operator spacing, fraction clarity, superscripts/subscripts, and digit distinction without changing values.
+          </span>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={mathEnabled}
+          aria-label="Mathematical Accessibility"
+          className={`ne-switch ${mathEnabled ? 'is-on' : ''}`}
+          onClick={onToggleMath}
+        >
+          <span>{mathEnabled ? 'On' : 'Off'}</span>
+        </button>
       </div>
 
       <div className="ne-footer-actions">

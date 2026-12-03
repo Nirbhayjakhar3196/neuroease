@@ -2,10 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import type { ActionMapExtractionResult } from '@neuroease/contracts';
 import {
+  applyMathAccessibility,
+  resetMathAccessibility,
+} from '../reading/mathAccessibility';
+import {
   applyReadingPreferences,
   resetReadingPreferences,
   type ReadingPreferences,
 } from '../reading/readingEngine';
+import {
+  detectPdfDocument,
+  extractTextFromPdfLayers,
+  type PdfDocumentInfo,
+} from '../services/pdfService';
 import {
   moveReadingRuler,
   setRulerHeight,
@@ -35,14 +44,18 @@ import {
 } from '../services/speechService';
 import {
   DEFAULT_API_BASE_URL,
+  DEFAULT_FEATURE_PREFERENCES,
   DEFAULT_READING_PREFERENCES,
   DEFAULT_RULER_SETTINGS,
+  getFeaturePreferences,
   getReadingSettings,
   getRulerSettings,
   getToolbarPinned,
+  saveFeaturePreferences,
   saveReadingSettings,
   saveRulerSettings,
   saveToolbarPinned,
+  type ExtensionFeaturePreferences,
 } from '../services/storageService';
 import {
   ActionMapIcon,
@@ -125,6 +138,11 @@ export default function App({ host }: AppProps) {
   const [readingEnabled, setReadingEnabled] = useState(false);
   const [readingPreferences, setReadingPreferences] =
     useState<ReadingPreferences>(DEFAULT_READING_PREFERENCES);
+  const [featurePrefs, setFeaturePrefs] =
+    useState<ExtensionFeaturePreferences>(DEFAULT_FEATURE_PREFERENCES);
+  const [pdfInfo, setPdfInfo] = useState<PdfDocumentInfo>(() =>
+    detectPdfDocument(document, window.location),
+  );
   const [rulerState, setRulerState] = useState<RulerState>(DEFAULT_RULER_SETTINGS);
 
   const [pageSelection, setPageSelection] = useState<PageSelection | null>(null);
@@ -159,10 +177,11 @@ export default function App({ host }: AppProps) {
     let mounted = true;
 
     async function hydrate(): Promise<void> {
-      const [storedReading, storedRuler, storedPinned, authRes] = await Promise.all([
+      const [storedReading, storedRuler, storedPinned, storedFeatures, authRes] = await Promise.all([
         getReadingSettings(),
         getRulerSettings(),
         getToolbarPinned(),
+        getFeaturePreferences(),
         getAuthStatus(),
       ]);
 
@@ -173,6 +192,13 @@ export default function App({ host }: AppProps) {
       if (storedReading.enabled) {
         applyReadingPreferences(storedReading.preferences);
       }
+
+      setFeaturePrefs(storedFeatures);
+      if (storedFeatures.mathAccessibilityEnabled) {
+        applyMathAccessibility();
+      }
+
+      setPdfInfo(detectPdfDocument(document, window.location));
 
       if (storedRuler.active) {
         const nextRuler = startReadingRuler(storedRuler, (updated) => {
@@ -270,6 +296,17 @@ export default function App({ host }: AppProps) {
       if ('neuroeaseToolbarPinned' in changes) {
         setPinned(Boolean(changes.neuroeaseToolbarPinned?.newValue));
       }
+
+      if ('neuroeaseFeaturePreferences' in changes) {
+        void getFeaturePreferences().then((next) => {
+          setFeaturePrefs(next);
+          if (next.mathAccessibilityEnabled) {
+            applyMathAccessibility();
+          } else {
+            resetMathAccessibility();
+          }
+        });
+      }
     }
 
     browser.storage.onChanged.addListener(handleStorageChange);
@@ -296,7 +333,24 @@ export default function App({ host }: AppProps) {
     };
   }, [activeTool, host, pinned]);
 
-  // Clean up reading engine, ruler, and speech when unmounting.
+  // Apply Mathematical Accessibility CSS whenever toggled.
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    if (featurePrefs.mathAccessibilityEnabled) {
+      applyMathAccessibility();
+    } else {
+      resetMathAccessibility();
+    }
+    void saveFeaturePreferences(featurePrefs);
+  }, [featurePrefs]);
+
+  // Re-detect PDF text layer when opening tools (supports dynamically loaded PDF.js viewers).
+  useEffect(() => {
+    if (!activeTool) return;
+    setPdfInfo(detectPdfDocument(document, window.location));
+  }, [activeTool]);
+
+  // Clean up reading engine, math styles, ruler, and speech when unmounting.
   useEffect(() => {
     return () => {
       if (hoverCloseTimerRef.current) clearTimeout(hoverCloseTimerRef.current);
@@ -304,6 +358,7 @@ export default function App({ host }: AppProps) {
       stopReadingRuler();
       stopSpeech();
       resetReadingPreferences();
+      resetMathAccessibility();
     };
   }, []);
 
@@ -374,6 +429,39 @@ export default function App({ host }: AppProps) {
       },
       speechRate,
     );
+  }
+
+  function handleSelectionReadAloud(selection: PageSelection): void {
+    if (selection.mathInfo?.isMath) {
+      if (selection.mathInfo.hasAccessibleLabel && selection.mathInfo.accessibleSpeech) {
+        handleReadAloud(selection.mathInfo.accessibleSpeech);
+        return;
+      }
+
+      stopSpeech();
+      setSpeechState({
+        status: 'error',
+        message:
+          'This mathematical expression has no accessible spoken label on the page, so Read Aloud cannot reliably narrate it. Try Explain for a conceptual breakdown.',
+      });
+      return;
+    }
+
+    handleReadAloud(selection.text);
+  }
+
+  function handleToggleSyllables(): void {
+    setFeaturePrefs((prev) => ({
+      ...prev,
+      syllableAssistanceEnabled: !prev.syllableAssistanceEnabled,
+    }));
+  }
+
+  function handleToggleMath(): void {
+    setFeaturePrefs((prev) => ({
+      ...prev,
+      mathAccessibilityEnabled: !prev.mathAccessibilityEnabled,
+    }));
   }
 
   async function runAiAction(
@@ -477,7 +565,14 @@ export default function App({ host }: AppProps) {
     action: SelectionAiAction,
     selection: PageSelection,
   ): void {
-    void runAiAction(action, selection.text, selection.id, selection.rect);
+    const textToSubmit =
+      action === 'explain' &&
+      selection.mathInfo?.isMath &&
+      selection.mathInfo.isPureMathSelection &&
+      selection.mathInfo.rawNotation
+        ? selection.mathInfo.rawNotation
+        : selection.text;
+    void runAiAction(action, textToSubmit, selection.id, selection.rect);
   }
 
   function handleCloseResultCard(): void {
@@ -586,7 +681,7 @@ export default function App({ host }: AppProps) {
               <div className="ne-rail-brand">
                 <span className="ne-rail-brand-left">
                   <span className="ne-rail-brand-mark" aria-hidden="true">
-                    <LogoIcon width={15} height={15} />
+                    <LogoIcon width={24} height={24} />
                   </span>
                   <span className="ne-rail-brand-text">NeuroEase</span>
                 </span>
@@ -606,7 +701,8 @@ export default function App({ host }: AppProps) {
                 {PRIMARY_TOOLS.map(({ id, label, title, Icon }) => {
                   const isActive = activeTool === id;
                   const hasActiveFeature =
-                    (id === 'read' && readingEnabled) ||
+                    (id === 'read' &&
+                      (readingEnabled || featurePrefs.mathAccessibilityEnabled)) ||
                     (id === 'ruler' && rulerState.active) ||
                     (id === 'speech' &&
                       (speechState.status === 'speaking' || speechState.status === 'paused'));
@@ -695,8 +791,11 @@ export default function App({ host }: AppProps) {
                   <Read
                     enabled={readingEnabled}
                     preferences={readingPreferences}
+                    mathEnabled={featurePrefs.mathAccessibilityEnabled}
+                    pdfInfo={pdfInfo}
                     onChange={handleReadingPrefsChange}
                     onToggleEnabled={() => setReadingEnabled((prev) => !prev)}
+                    onToggleMath={handleToggleMath}
                     onReset={handleResetReading}
                   />
                 )}
@@ -716,6 +815,8 @@ export default function App({ host }: AppProps) {
                     state={speechState}
                     rate={speechRate}
                     currentSelectionText={pageSelection?.text ?? null}
+                    pdfInfo={pdfInfo}
+                    onExtractVisiblePdfText={() => extractTextFromPdfLayers(document)}
                     onReadText={handleReadAloud}
                     onPause={pauseSpeech}
                     onResume={resumeSpeech}
@@ -737,6 +838,10 @@ export default function App({ host }: AppProps) {
                     currentSelectionText={pageSelection?.text ?? null}
                     lastResult={textActionState}
                     authenticated={authStatus.authenticated}
+                    syllableEnabled={featurePrefs.syllableAssistanceEnabled}
+                    pdfInfo={pdfInfo}
+                    onToggleSyllables={handleToggleSyllables}
+                    onExtractVisiblePdfText={() => extractTextFromPdfLayers(document)}
                     onRunAction={(mode, text) => {
                       void runAiAction(
                         mode,
@@ -783,7 +888,7 @@ export default function App({ host }: AppProps) {
           <SelectionToolbar
             selection={pageSelection}
             onAction={handleSelectionToolbarAction}
-            onReadAloud={handleReadAloud}
+            onReadAloud={handleSelectionReadAloud}
             onDismiss={() => setPageSelection(null)}
           />
         )}
@@ -794,6 +899,8 @@ export default function App({ host }: AppProps) {
             state={textActionState}
             rect={textActionRect}
             authenticated={authStatus.authenticated}
+            syllableEnabled={featurePrefs.syllableAssistanceEnabled}
+            onToggleSyllables={handleToggleSyllables}
             onClose={handleCloseResultCard}
             onRetry={() => {
               if (!textActionState) return;

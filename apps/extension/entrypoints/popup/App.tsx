@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { AuthStatusPayload } from '../../src/messaging/contracts';
+import { LogoIcon } from '../../src/toolbox/components/Icons';
 import { DEFAULT_API_BASE_URL } from '../../src/services/storageService';
 import {
   getAuthStatus,
@@ -68,9 +69,12 @@ function App() {
   return (
     <main className="popup-root">
       <header className="popup-header">
-        <div>
-          <h1>NeuroEase</h1>
-          <p className="popup-sub">Accessible reading &amp; study companion</p>
+        <div className="popup-brand">
+          <LogoIcon width={26} height={26} />
+          <div>
+            <h1>NeuroEase</h1>
+            <p className="popup-sub">Accessible reading &amp; study companion</p>
+          </div>
         </div>
         <span className={`status-pill ${health}`}>
           {health === 'checking'

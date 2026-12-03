@@ -14,10 +14,33 @@ const baseProps: SVGProps<SVGSVGElement> = {
 
 export function LogoIcon(props: SVGProps<SVGSVGElement>) {
   return (
-    <svg {...baseProps} {...props}>
-      <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
-      <path d="M8 7h8" />
-      <path d="M8 11h6" />
+    <svg
+      width={24}
+      height={24}
+      viewBox="0 0 32 32"
+      fill="none"
+      aria-hidden="true"
+      {...props}
+    >
+      <rect
+        x="2"
+        y="2"
+        width="28"
+        height="28"
+        rx="8"
+        fill="#e9ce8c"
+        stroke="#303a34"
+        strokeWidth="2.5"
+      />
+      <g fill="#303a34">
+        <circle cx="16" cy="9.8" r="3.4" />
+        <circle cx="21.9" cy="14.1" r="3.4" />
+        <circle cx="19.6" cy="21" r="3.4" />
+        <circle cx="12.4" cy="21" r="3.4" />
+        <circle cx="10.1" cy="14.1" r="3.4" />
+        <circle cx="16" cy="16" r="4.2" />
+      </g>
+      <circle cx="16" cy="16" r="2.3" fill="#fffdf5" />
     </svg>
   );
 }

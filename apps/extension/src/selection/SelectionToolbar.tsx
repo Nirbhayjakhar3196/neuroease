@@ -7,7 +7,7 @@ export type SelectionAiAction = 'explain' | 'vocabulary' | 'actionmap';
 type SelectionToolbarProps = {
   selection: PageSelection;
   onAction: (action: SelectionAiAction, selection: PageSelection) => void;
-  onReadAloud: (selectedText: string) => void;
+  onReadAloud: (selection: PageSelection) => void;
   onDismiss: () => void;
 };
 
@@ -95,7 +95,7 @@ export default function SelectionToolbar({
         type="button"
         className="ne-selection-btn"
         onPointerDown={(event) => event.preventDefault()}
-        onClick={() => onReadAloud(selection.text)}
+        onClick={() => onReadAloud(selection)}
         title="Read selected text aloud"
       >
         <SpeechIcon />

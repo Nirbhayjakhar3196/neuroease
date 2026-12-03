@@ -1,7 +1,13 @@
+import {
+  inspectMathSelection,
+  type MathSelectionInfo,
+} from '../reading/mathAccessibility';
+
 export type PageSelection = {
   id: string;
   text: string;
   rect: DOMRect;
+  mathInfo?: MathSelectionInfo;
 };
 
 const EDITABLE_SELECTOR = [
@@ -70,10 +76,13 @@ export function getPageSelection(host: HTMLElement): PageSelection | null {
     lastId = `sel_${selectionCounter}`;
   }
 
+  const mathInfo = inspectMathSelection(selection);
+
   return {
     id: lastId,
     text,
     rect,
+    ...(mathInfo.isMath ? { mathInfo } : {}),
   };
 }
 

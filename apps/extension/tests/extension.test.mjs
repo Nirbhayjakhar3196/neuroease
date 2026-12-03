@@ -227,6 +227,9 @@ let explainServiceMod;
 let actionMapServiceMod;
 let extensionClientMod;
 let readingEngineMod;
+let mathMod;
+let pdfMod;
+let syllableMod;
 let readingRulerMod;
 let speechServiceMod;
 let domEnv;
@@ -236,6 +239,7 @@ before(async () => {
   domEnv = createDomMock();
   globalThis.document = domEnv.mockDocument;
   globalThis.window = domEnv.mockWindow;
+  globalThis.Element = domEnv.MockElement;
   globalThis.HTMLElement = domEnv.MockElement;
   globalThis.HTMLStyleElement = domEnv.MockElement;
   globalThis.SpeechSynthesisUtterance = domEnv.MockUtterance;
@@ -259,6 +263,9 @@ before(async () => {
   actionMapServiceMod = await viteServer.ssrLoadModule('/src/services/actionMapService.ts');
   extensionClientMod = await viteServer.ssrLoadModule('/src/messaging/extensionClient.ts');
   readingEngineMod = await viteServer.ssrLoadModule('/src/reading/readingEngine.ts');
+  mathMod = await viteServer.ssrLoadModule('/src/reading/mathAccessibility.ts');
+  pdfMod = await viteServer.ssrLoadModule('/src/services/pdfService.ts');
+  syllableMod = await viteServer.ssrLoadModule('/src/services/syllableService.ts');
   readingRulerMod = await viteServer.ssrLoadModule('/src/reading/readingRuler.ts');
   speechServiceMod = await viteServer.ssrLoadModule('/src/services/speechService.ts');
 });
@@ -279,6 +286,7 @@ beforeEach(() => {
   domEnv.speechState.pauseCount = 0;
   domEnv.speechState.resumeCount = 0;
   readingEngineMod.resetReadingPreferences();
+  mathMod.resetMathAccessibility();
   readingRulerMod.stopReadingRuler();
   speechServiceMod.stopSpeech();
 });
@@ -678,5 +686,167 @@ describe('Read Aloud speech service', () => {
     domEnv.speechState.utterances[domEnv.speechState.utterances.length - 1].onend?.();
     assert.equal(ends, 1);
     assert.equal(resumes, 0);
+  });
+});
+
+describe('Enhanced Vocabulary syllabification service', () => {
+  it('breaks core academic test words into accurate syllables and preserves casing', () => {
+    const cases = [
+      ['comprehension', 'com · pre · hen · sion'],
+      ['Comprehension', 'Com · pre · hen · sion'],
+      ['accessibility', 'ac · ces · si · bil · i · ty'],
+      ['difficult', 'dif · fi · cult'],
+      ['information', 'in · for · ma · tion'],
+      ['education', 'ed · u · ca · tion'],
+      ['different', 'dif · fer · ent'],
+    ];
+
+    for (const [input, expected] of cases) {
+      const res = syllableMod.analyzeWordSyllables(input);
+      assert.equal(res.status, 'available');
+      assert.equal(res.display, expected);
+    }
+  });
+
+  it('handles silent letters, vowel combinations, consonant clusters, and hyphens', () => {
+    assert.equal(syllableMod.analyzeWordSyllables('knowledge').display, 'knowl · edge');
+    assert.equal(syllableMod.analyzeWordSyllables('psychology').display, 'psy · chol · o · gy');
+    assert.equal(syllableMod.analyzeWordSyllables('beautiful').display, 'beau · ti · ful');
+    assert.equal(syllableMod.analyzeWordSyllables('structure').display, 'struc · ture');
+    assert.equal(syllableMod.analyzeWordSyllables('decision-making').display, 'de · ci · sion - mak · ing');
+    assert.equal(syllableMod.analyzeWordSyllables('well-known').display, 'well - known');
+  });
+
+  it('fails gracefully for multi-word selections, unsupported inputs, and uncertain vowel hiatus', () => {
+    assert.equal(syllableMod.analyzeWordSyllables('reading comprehension').status, 'multi-word');
+    assert.equal(syllableMod.analyzeWordSyllables('').status, 'unavailable');
+    assert.equal(syllableMod.analyzeWordSyllables('12345').status, 'unavailable');
+    assert.equal(syllableMod.analyzeWordSyllables('NASA').status, 'unavailable');
+    assert.equal(syllableMod.analyzeWordSyllables('xenoia').status, 'uncertain');
+  });
+});
+
+describe('Mathematical accessibility & notation protection', () => {
+  it('protects math containers in readingEngine and cleanly toggles math accessibility CSS', () => {
+    readingEngineMod.applyReadingPreferences({
+      fontSize: 22,
+      lineHeight: 2,
+      letterSpacing: 1,
+      fontFamily: 'Arial, sans-serif',
+      backgroundColor: '#FFFFFF',
+      textColor: '#222222',
+    });
+
+    const readingStyle = domEnv.mockDocument.getElementById('neuroease-reading-style');
+    assert.ok(readingStyle);
+    assert.match(readingStyle.textContent, /mjx-container/);
+    assert.match(readingStyle.textContent, /\.katex/);
+    assert.match(readingStyle.textContent, /\[role="math"\]/);
+    assert.match(readingStyle.textContent, /sup/);
+    assert.match(readingStyle.textContent, /sub/);
+
+    mathMod.applyMathAccessibility();
+    const mathStyle = domEnv.mockDocument.getElementById('neuroease-math-style');
+    assert.ok(mathStyle);
+    assert.equal(domEnv.mockDocument.documentElement.getAttribute('data-neuroease-math'), 'true');
+    assert.match(mathStyle.textContent, /tabular-nums lining-nums slashed-zero/);
+    assert.match(mathStyle.textContent, /mfrac/);
+
+    mathMod.resetMathAccessibility();
+    assert.equal(domEnv.mockDocument.getElementById('neuroease-math-style'), null);
+    assert.equal(domEnv.mockDocument.documentElement.getAttribute('data-neuroease-math'), null);
+  });
+
+  it('extracts genuine aria-label math speech and flags unlabeled equations honestly', () => {
+    const labeledMath = Object.assign(domEnv.mockDocument.createElement('math'), {
+      closest: () => labeledMath,
+      getAttribute: (name) => (name === 'aria-label' ? 'x squared plus 1' : null),
+      querySelector: () => null,
+    });
+    const selWithLabel = {
+      isCollapsed: false,
+      rangeCount: 1,
+      anchorNode: labeledMath,
+      focusNode: labeledMath,
+      toString: () => 'x2+1',
+      getRangeAt: () => ({ commonAncestorContainer: labeledMath }),
+    };
+    const labeledRes = mathMod.inspectMathSelection(selWithLabel);
+    assert.equal(labeledRes.isMath, true);
+    assert.equal(labeledRes.hasAccessibleLabel, true);
+    assert.equal(labeledRes.accessibleSpeech, 'x squared plus 1');
+
+    const unlabeledMath = Object.assign(domEnv.mockDocument.createElement('span'), {
+      closest: () => unlabeledMath,
+      getAttribute: () => null,
+      querySelector: (sel) =>
+        sel.includes('annotation') ? { textContent: '\\frac{a}{b}' } : null,
+    });
+    const selNoLabel = {
+      isCollapsed: false,
+      rangeCount: 1,
+      anchorNode: unlabeledMath,
+      focusNode: unlabeledMath,
+      toString: () => 'ab',
+      getRangeAt: () => ({ commonAncestorContainer: unlabeledMath }),
+    };
+    const unlabeledRes = mathMod.inspectMathSelection(selNoLabel);
+    assert.equal(unlabeledRes.isMath, true);
+    assert.equal(unlabeledRes.hasAccessibleLabel, false);
+    assert.equal(unlabeledRes.rawNotation, '\\frac{a}{b}');
+  });
+});
+
+describe('PDF accessibility detection and feature preferences', () => {
+  it('distinguishes web PDF text layers, scanned PDFs, Chrome native PDFs, and normal pages', () => {
+    const domLayerDoc = {
+      contentType: 'text/html',
+      querySelectorAll: (sel) =>
+        sel.includes('.textLayer') ? [{ textContent: 'Chapter 1  Introduction to Biology' }] : [],
+      querySelector: () => null,
+    };
+    const layerInfo = pdfMod.detectPdfDocument(domLayerDoc);
+    assert.equal(layerInfo.kind, 'dom-text-layer');
+    assert.equal(layerInfo.hasSelectableText, true);
+    assert.equal(pdfMod.extractTextFromPdfLayers(domLayerDoc), 'Chapter 1 Introduction to Biology');
+
+    const scannedDoc = {
+      contentType: 'text/html',
+      querySelectorAll: () => [],
+      querySelector: (sel) => (sel.includes('.pdfViewer') ? {} : null),
+    };
+    assert.equal(pdfMod.detectPdfDocument(scannedDoc).kind, 'scanned-or-empty-pdf');
+
+    const nativePdfDoc = {
+      contentType: 'application/pdf',
+      querySelectorAll: () => [],
+      querySelector: () => null,
+    };
+    assert.equal(pdfMod.detectPdfDocument(nativePdfDoc).kind, 'chrome-native-pdf');
+
+    const normalDoc = {
+      contentType: 'text/html',
+      querySelectorAll: () => [],
+      querySelector: () => null,
+    };
+    assert.equal(pdfMod.detectPdfDocument(normalDoc).kind, 'not-pdf');
+  });
+
+  it('persists and restores syllable and math accessibility feature preferences', async () => {
+    const defaults = await storageMod.getFeaturePreferences();
+    assert.deepEqual(defaults, {
+      syllableAssistanceEnabled: true,
+      mathAccessibilityEnabled: false,
+    });
+
+    await storageMod.saveFeaturePreferences({
+      syllableAssistanceEnabled: false,
+      mathAccessibilityEnabled: true,
+    });
+    const restored = await storageMod.getFeaturePreferences();
+    assert.deepEqual(restored, {
+      syllableAssistanceEnabled: false,
+      mathAccessibilityEnabled: true,
+    });
   });
 });

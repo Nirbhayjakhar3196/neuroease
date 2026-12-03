@@ -5,6 +5,8 @@ import type {
   VocabularyData,
 } from '@neuroease/contracts';
 import type { SelectionAiAction } from './SelectionToolbar';
+import { analyzeWordSyllables } from '../services/syllableService';
+import SyllableBreakdown from '../toolbox/components/SyllableBreakdown';
 
 export type TextActionData =
   | { action: 'explain'; data: ExplainData }
@@ -37,6 +39,8 @@ type TextActionResultProps = {
   state: TextActionState;
   rect: DOMRect;
   authenticated: boolean;
+  syllableEnabled: boolean;
+  onToggleSyllables: () => void;
   onClose: () => void;
   onRetry: () => void;
   onReadAloud: (text: string) => void;
@@ -59,6 +63,8 @@ export default function TextActionResult({
   state,
   rect,
   authenticated,
+  syllableEnabled,
+  onToggleSyllables,
   onClose,
   onRetry,
   onReadAloud,
@@ -214,16 +220,42 @@ export default function TextActionResult({
       </header>
 
       <div className="ne-result-source">
-        <button
-          type="button"
-          className="ne-link-btn"
-          onClick={() => setShowSource((prev) => !prev)}
-          aria-expanded={showSource}
-        >
-          {showSource ? 'Hide selected text' : 'Show selected text'} ({state.selectedText.length} chars)
-        </button>
+        <div className="ne-row-between">
+          <button
+            type="button"
+            className="ne-link-btn"
+            onClick={() => setShowSource((prev) => !prev)}
+            aria-expanded={showSource}
+          >
+            {showSource ? 'Hide selected text' : 'Show selected text'} ({state.selectedText.length} chars)
+          </button>
+
+          {state.action === 'vocabulary' && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={syllableEnabled}
+              aria-label="Syllable assistance"
+              className={`ne-mini-btn ${syllableEnabled ? 'is-active' : ''}`}
+              onClick={onToggleSyllables}
+            >
+              Syllables: {syllableEnabled ? 'On' : 'Off'}
+            </button>
+          )}
+        </div>
         {showSource && <div className="ne-source-box">{state.selectedText}</div>}
       </div>
+
+      {state.action === 'vocabulary' &&
+        analyzeWordSyllables(state.selectedText).status !== 'multi-word' && (
+          <div style={{ marginBottom: 10 }}>
+            <SyllableBreakdown
+              word={state.selectedText}
+              enabled={syllableEnabled}
+              onPronounce={onReadAloud}
+            />
+          </div>
+        )}
 
       {state.status === 'loading' && (
         <div role="status" className="ne-status-block">
@@ -324,29 +356,43 @@ export default function TextActionResult({
             </p>
           ) : (
             <div className="ne-vocab-list">
-              {state.payload.data.words.map((entry, idx) => (
-                <article key={`${entry.word}-${idx}`} className="ne-vocab-card">
-                  <div className="ne-vocab-head">
-                    <strong>{entry.word}</strong>
-                    <button
-                      type="button"
-                      className="ne-link-btn"
-                      onClick={() => onReadAloud(`${entry.word}. ${entry.definition}`)}
-                    >
-                      Listen
-                    </button>
-                  </div>
-                  <p className="ne-vocab-def">{entry.definition}</p>
-                  <p className="ne-vocab-ctx">
-                    <span>In this passage:</span> {entry.contextMeaning}
-                  </p>
-                  {entry.example && (
-                    <p className="ne-vocab-ex">
-                      <span>Example:</span> {entry.example}
+              {state.payload.data.words.map((entry, idx) => {
+                const sameAsTopWord =
+                  analyzeWordSyllables(state.selectedText).status !== 'multi-word' &&
+                  entry.word.trim().toLowerCase() ===
+                    state.selectedText.trim().replace(/^[^A-Za-z-]+|[^A-Za-z-]+$/g, '').toLowerCase();
+
+                return (
+                  <article key={`${entry.word}-${idx}`} className="ne-vocab-card">
+                    <div className="ne-vocab-head">
+                      <strong>{entry.word}</strong>
+                      <button
+                        type="button"
+                        className="ne-link-btn"
+                        onClick={() => onReadAloud(`${entry.word}. ${entry.definition}`)}
+                      >
+                        Listen
+                      </button>
+                    </div>
+                    {!sameAsTopWord && (
+                      <SyllableBreakdown
+                        word={entry.word}
+                        enabled={syllableEnabled}
+                        onPronounce={onReadAloud}
+                      />
+                    )}
+                    <p className="ne-vocab-def">{entry.definition}</p>
+                    <p className="ne-vocab-ctx">
+                      <span>In this passage:</span> {entry.contextMeaning}
                     </p>
-                  )}
-                </article>
-              ))}
+                    {entry.example && (
+                      <p className="ne-vocab-ex">
+                        <span>Example:</span> {entry.example}
+                      </p>
+                    )}
+                  </article>
+                );
+              })}
             </div>
           )}
 

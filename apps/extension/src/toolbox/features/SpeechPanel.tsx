@@ -1,10 +1,13 @@
 import { useState } from 'react';
+import type { PdfDocumentInfo } from '../../services/pdfService';
 import type { SpeechState } from '../components/SpeechPlayer';
 
 type SpeechPanelProps = {
   state: SpeechState;
   rate: number;
   currentSelectionText: string | null;
+  pdfInfo: PdfDocumentInfo;
+  onExtractVisiblePdfText: () => string;
   onReadText: (text: string) => void;
   onPause: () => void;
   onResume: () => void;
@@ -17,6 +20,8 @@ export default function SpeechPanel({
   state,
   rate,
   currentSelectionText,
+  pdfInfo,
+  onExtractVisiblePdfText,
   onReadText,
   onPause,
   onResume,
@@ -36,6 +41,27 @@ export default function SpeechPanel({
           Select text on the page or enter text below to listen locally.
         </p>
       </div>
+
+      {pdfInfo.kind !== 'not-pdf' && (
+        <div className="ne-pdf-banner" role="note">
+          <strong>PDF Reading Support</strong>
+          <span>{pdfInfo.message}</span>
+          {pdfInfo.kind === 'dom-text-layer' && (
+            <button
+              type="button"
+              className="ne-btn ne-btn-secondary"
+              onClick={() => {
+                const extracted = onExtractVisiblePdfText();
+                if (extracted) {
+                  setCustomText(extracted);
+                }
+              }}
+            >
+              Load visible PDF text ({pdfInfo.extractedCharCount.toLocaleString()} chars)
+            </button>
+          )}
+        </div>
+      )}
 
       {state.status === 'error' && (
         <div role="alert" className="ne-error-box">
