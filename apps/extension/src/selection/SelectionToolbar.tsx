@@ -1,12 +1,15 @@
 
 import type { PageSelection } from './selectionManager';
+import type { TextAction } from './TextActionResult';
 
 type SelectionToolbarProps = {
   selection: PageSelection;
-  onAction: (action: string, selectedText: string) => void;
+  onAction: (action: TextAction, selectedText: string) => void;
+  onReadAloud: (selectedText: string) => void;
 };
 
 const actions = [
+  'Read aloud',
   'Explain',
   'Simplify',
   'Vocabulary',
@@ -16,6 +19,7 @@ const actions = [
 export default function SelectionToolbar({
   selection,
   onAction,
+  onReadAloud,
 }: SelectionToolbarProps) {
   const toolbarWidth = 280;
   const toolbarHeight = 48;
@@ -59,7 +63,15 @@ export default function SelectionToolbar({
           key={action}
           type="button"
           onPointerDown={(event) => event.preventDefault()}
-          onClick={() => onAction(action, selection.text)}
+          onClick={() => {
+            if (action === 'Read aloud') {
+              onReadAloud(selection.text);
+            } else if (action === 'Explain' || action === 'Simplify') {
+              onAction(action, selection.text);
+            } else {
+              console.log(`NeuroEase action selected: ${action}`);
+            }
+          }}
           style={{
             border: 0,
             borderRadius: 6,
