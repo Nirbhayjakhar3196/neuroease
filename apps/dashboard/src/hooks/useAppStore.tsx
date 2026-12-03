@@ -23,10 +23,12 @@ interface StudentProfile {
   name: string;
   email: string;
   signedIn: boolean;
+  explicitlySignedIn?: boolean;
 }
 
 interface AppStoreContextValue {
   user: StudentProfile;
+  authReady: boolean;
   signIn: (name?: string, email?: string) => void;
   signOut: () => void;
 
@@ -143,13 +145,19 @@ function extractRequirementsFromBrief(
 export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const saved = loadSavedState();
 
-  const [user, setUser] = useState<StudentProfile>(
-    saved?.user ?? {
-      name: "Payal",
-      email: "payal@university.edu",
-      signedIn: true,
+  const [user, setUser] = useState<StudentProfile>(() => {
+    const u = saved?.user;
+    if (u && u.signedIn === true && u.explicitlySignedIn === true) {
+      return u;
     }
-  );
+    return {
+      name: u?.name ?? "Payal",
+      email: u?.email ?? "payal@university.edu",
+      signedIn: false,
+      explicitlySignedIn: false,
+    };
+  });
+  const [authReady] = useState(true);
   const [courses, setCourses] = useState<Course[]>(saved?.courses ?? INITIAL_COURSES);
   const [actionMaps, setActionMaps] = useState<ActionMapWithRequirements[]>(
     saved?.actionMaps ?? INITIAL_ACTIONMAPS
@@ -214,12 +222,17 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   }, [toastMessage]);
 
   function signIn(name = "Payal", email = "payal@university.edu") {
-    setUser({ name: name.trim() || "Payal", email, signedIn: true });
+    setUser({
+      name: name.trim() || "Payal",
+      email,
+      signedIn: true,
+      explicitlySignedIn: true,
+    });
     showToast("Signed in to your workspace.");
   }
 
   function signOut() {
-    setUser((prev) => ({ ...prev, signedIn: false }));
+    setUser((prev) => ({ ...prev, signedIn: false, explicitlySignedIn: false }));
     showToast("Signed out.");
   }
 
@@ -439,6 +452,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     <AppStoreContext.Provider
       value={{
         user,
+        authReady,
         signIn,
         signOut,
         courses,

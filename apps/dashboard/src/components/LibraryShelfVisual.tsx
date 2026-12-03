@@ -92,14 +92,12 @@ export function LibraryShelfVisual({
   favouriteIds,
   onOpenItem,
   onToggleFavourite,
-  onDeleteItem,
   onSwitchToList,
 }: {
   items: LibraryItem[];
   favouriteIds: string[];
   onOpenItem: (item: LibraryItem) => void;
   onToggleFavourite: (id: string) => void;
-  onDeleteItem: (id: string) => void;
   onSwitchToList: () => void;
 }) {
   const { showToast, preferences } = useAppStore();
@@ -174,15 +172,22 @@ export function LibraryShelfVisual({
                   <BookIllustration type={item.itemType} title={item.title} />
                 </button>
 
-                {/* Clean Info Card right beside the book */}
-                <div className={`shelf-card ${isActive ? "focused" : ""}`}>
+                {/* Clean Info Card right beside the book — clicking navigates to detail page */}
+                <div
+                  className={`shelf-card ${isActive ? "focused" : ""}`}
+                  onClick={() => onOpenItem(item)}
+                  style={{ cursor: "pointer" }}
+                >
                   <div className="shelf-card-meta">
                     <span className="eyebrow">{TYPE_LABELS[item.itemType]}</span>
                     <button
                       type="button"
                       className="shelf-star-btn"
                       aria-label={isFav ? "Remove from favourites" : "Add to favourites"}
-                      onClick={() => onToggleFavourite(item.id)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleFavourite(item.id);
+                      }}
                     >
                       {isFav ? "★" : "☆"}
                     </button>
@@ -199,14 +204,20 @@ export function LibraryShelfVisual({
                       <button
                         type="button"
                         className="btn secondary small"
-                        onClick={() => handleListen(item)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleListen(item);
+                        }}
                       >
                         {isSpeaking ? "■ Stop" : "🔊 Listen"}
                       </button>
                       <button
                         type="button"
                         className="btn small"
-                        onClick={() => onOpenItem(item)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenItem(item);
+                        }}
                       >
                         ▷ Open
                       </button>
@@ -240,7 +251,7 @@ export function LibraryShelfVisual({
         {bottomShelf.length > 0 && renderShelfRow(bottomShelf, "Bottom shelf")}
       </section>
 
-      {/* Right-Hand Library Items Side Panel (shows every item's details under its title) */}
+      {/* Right-Hand Library Items Side Panel (compact clickable list) */}
       <aside className="library-side-panel" aria-label="Library items list">
         <div className="panel-head" style={{ marginBottom: 10 }}>
           <h2 style={{ fontSize: 18 }}>📚 Library Items</h2>
@@ -293,70 +304,40 @@ export function LibraryShelfVisual({
                       : "📖";
 
               return (
-                <article
+                <div
                   key={item.id}
                   className={`library-side-item ${isActive ? "active" : ""}`}
                   onMouseEnter={() => setActiveId(item.id)}
                 >
-                  <div className="library-side-item-head">
+                  <button
+                    type="button"
+                    className="library-side-row-btn"
+                    onClick={() => onOpenItem(item)}
+                  >
                     <span className="landmark-card-icon" aria-hidden="true">
                       {icon}
                     </span>
-                    <div className="landmark-card-body">
+                    <span className="landmark-card-body">
                       <b>{item.title}</b>
                       <small>
                         {TYPE_LABELS[item.itemType]} · {estimateReadTime(item)}
                       </small>
-                    </div>
-                    <button
-                      type="button"
-                      className="shelf-star-btn"
-                      aria-label={isFav ? "Remove from favourites" : "Add to favourites"}
-                      onClick={() => onToggleFavourite(item.id)}
-                    >
-                      {isFav ? "★" : "☆"}
-                    </button>
-                  </div>
-
-                  {/* Item details shown directly under the title inside the side bar */}
-                  <div className="library-side-detail">
-                    {item.processedContent && (
-                      <p className="library-side-note">
-                        <b>Saved note:</b> {item.processedContent}
-                      </p>
-                    )}
-                    <p className="library-side-orig">
-                      <b>Original:</b> {item.originalContent}
-                    </p>
-                  </div>
-
-                  <div className="library-side-actions">
-                    <button
-                      type="button"
-                      className="btn small"
-                      onClick={() => onOpenItem(item)}
-                    >
-                      Open
-                    </button>
-                    {item.sourceUrl && (
-                      <a
-                        className="library-source-link"
-                        href={item.sourceUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Source ↗
-                      </a>
-                    )}
-                    <button
-                      type="button"
-                      className="btn secondary small"
-                      onClick={() => onDeleteItem(item.id)}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </article>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="shelf-star-btn"
+                    aria-label={
+                      isFav
+                        ? `Remove ${item.title} from favourites`
+                        : `Add ${item.title} to favourites`
+                    }
+                    aria-pressed={isFav}
+                    onClick={() => onToggleFavourite(item.id)}
+                  >
+                    {isFav ? "★" : "☆"}
+                  </button>
+                </div>
               );
             })
           )}

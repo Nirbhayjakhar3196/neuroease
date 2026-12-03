@@ -1,10 +1,24 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAppStore } from "../hooks/useAppStore";
+
+function getSafeRedirect(searchParams: URLSearchParams): string {
+  const raw = searchParams.get("redirect");
+  if (raw && raw.startsWith("/") && !raw.startsWith("//")) {
+    return raw;
+  }
+  return "/app/dashboard";
+}
 
 export function LoginPage() {
   const { signIn } = useAppStore();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const redirectTo = getSafeRedirect(searchParams);
+  const redirectQuery = searchParams.get("redirect")
+    ? `?redirect=${encodeURIComponent(redirectTo)}`
+    : "";
+
   const [email, setEmail] = useState("payal@university.edu");
   const [password, setPassword] = useState("demo-password");
   const [error, setError] = useState("");
@@ -18,7 +32,7 @@ export function LoginPage() {
     const displayName = email.split("@")[0] || "Payal";
     const formatted = displayName.charAt(0).toUpperCase() + displayName.slice(1);
     signIn(formatted, email.trim());
-    navigate("/app/dashboard");
+    navigate(redirectTo, { replace: true });
   }
 
   return (
@@ -67,7 +81,10 @@ export function LoginPage() {
 
           <p style={{ fontSize: 13, color: "var(--muted)", marginTop: 16 }}>
             New to NeuroEase?{" "}
-            <Link to="/signup" style={{ textDecoration: "underline", fontWeight: 700 }}>
+            <Link
+              to={`/signup${redirectQuery}`}
+              style={{ textDecoration: "underline", fontWeight: 700 }}
+            >
               Create an account
             </Link>
           </p>
@@ -80,6 +97,12 @@ export function LoginPage() {
 export function SignupPage() {
   const { signIn } = useAppStore();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const redirectTo = getSafeRedirect(searchParams);
+  const redirectQuery = searchParams.get("redirect")
+    ? `?redirect=${encodeURIComponent(redirectTo)}`
+    : "";
+
   const [name, setName] = useState("Payal");
   const [email, setEmail] = useState("payal@university.edu");
   const [password, setPassword] = useState("");
@@ -92,7 +115,7 @@ export function SignupPage() {
       return;
     }
     signIn(name.trim(), email.trim());
-    navigate("/app/dashboard");
+    navigate(redirectTo, { replace: true });
   }
 
   return (
@@ -154,7 +177,10 @@ export function SignupPage() {
 
           <p style={{ fontSize: 13, color: "var(--muted)", marginTop: 16 }}>
             Already have an account?{" "}
-            <Link to="/login" style={{ textDecoration: "underline", fontWeight: 700 }}>
+            <Link
+              to={`/login${redirectQuery}`}
+              style={{ textDecoration: "underline", fontWeight: 700 }}
+            >
               Sign in
             </Link>
           </p>
@@ -163,4 +189,3 @@ export function SignupPage() {
     </section>
   );
 }
-
