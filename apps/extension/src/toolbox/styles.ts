@@ -98,6 +98,13 @@ export const TOOLBOX_STYLES = `
     pointer-events: none;
   }
 
+  .ne-root-standalone .ne-dock {
+    inset: 12px;
+    transform: none;
+    max-width: none;
+    max-height: none;
+  }
+
   .ne-rail,
   .ne-drawer {
     pointer-events: auto;
@@ -247,6 +254,18 @@ export const TOOLBOX_STYLES = `
     overflow: hidden;
   }
 
+  .ne-root-standalone .ne-drawer {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    max-height: none;
+  }
+
+  .ne-root-standalone .ne-drawer-body {
+    padding: clamp(16px, 2vw, 28px);
+  }
+
   @media (max-width: 560px) {
     .ne-rail.is-labels-open {
       width: 48px;
@@ -325,6 +344,79 @@ export const TOOLBOX_STYLES = `
     display: flex;
     flex-direction: column;
     gap: 12px;
+  }
+
+  .ne-pdf-reader-actions,
+  .ne-pdf-page-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .ne-pdf-reader-actions {
+    justify-content: flex-start;
+  }
+
+  .ne-pdf-file-name {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ne-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ne-pdf-page-container {
+    position: relative;
+    min-height: 180px;
+    max-height: min(56vh, 620px);
+    overflow: auto;
+    border: 1px solid var(--ne-line);
+    border-radius: 8px;
+    background: var(--ne-paper-secondary);
+  }
+
+  .ne-root-standalone .ne-pdf-page-container {
+    min-height: min(48vh, 520px);
+    max-height: min(72vh, calc(100vh - 300px));
+  }
+
+  .ne-pdf-page-container:focus-visible {
+    outline: 2px solid var(--ne-blue);
+    outline-offset: 2px;
+  }
+
+  .ne-pdf-page {
+    position: relative;
+    margin: 0 auto;
+    background: white;
+  }
+
+  .ne-pdf-page-container canvas {
+    display: block;
+    background: white;
+  }
+
+  .ne-pdf-text-layer {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    line-height: 1;
+    text-align: initial;
+    transform-origin: 0 0;
+    user-select: text;
+  }
+
+  .ne-pdf-text-layer span {
+    position: absolute;
+    color: transparent;
+    cursor: text;
+    white-space: pre;
+    transform-origin: 0 0;
+  }
+
+  .ne-pdf-text-layer ::selection {
+    background: rgba(63, 104, 107, 0.3);
   }
 
   .ne-panel-title {

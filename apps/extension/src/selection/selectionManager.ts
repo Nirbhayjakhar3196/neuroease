@@ -18,6 +18,10 @@ const EDITABLE_SELECTOR = [
   '[role="textbox"]',
 ].join(',');
 
+function isShadowRoot(root: Node): root is ShadowRoot {
+  return root.nodeType === 11 && 'host' in root;
+}
+
 let selectionCounter = 0;
 let lastText = '';
 let lastId = '';
@@ -27,9 +31,26 @@ function isNeuroEaseSelection(host: HTMLElement, selection: Selection): boolean 
   const focus = selection.focusNode;
 
   return (
-    (anchor !== null && host.contains(anchor)) ||
-    (focus !== null && host.contains(focus))
+    (anchor !== null && isInsideHost(host, anchor)) ||
+    (focus !== null && isInsideHost(host, focus))
   );
+}
+
+function isInsideHost(host: HTMLElement, node: Node): boolean {
+  let current: Node | null = node;
+
+  while (current) {
+    if (current === host) return true;
+    if (current.parentNode) {
+      current = current.parentNode;
+      continue;
+    }
+
+    const root = current.getRootNode();
+    current = isShadowRoot(root) ? root.host : null;
+  }
+
+  return false;
 }
 
 function isEditableSelection(selection: Selection): boolean {

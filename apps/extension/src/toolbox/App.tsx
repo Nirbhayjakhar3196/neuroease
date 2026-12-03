@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import type { ActionMapExtractionResult } from '@neuroease/contracts';
 import {
@@ -36,6 +36,11 @@ import { getAuthStatus } from '../services/authService';
 import { requestUnderstandAction } from '../services/explainService';
 import { saveToLibrary } from '../services/libraryService';
 import {
+  fetchAccountPreferences,
+  fromBackendPreferences,
+  syncAccountPreferences,
+} from '../services/preferencesSyncService';
+import {
   pauseSpeech,
   resumeSpeech,
   setSpeechRate as setSpeechRateInEngine,
@@ -64,6 +69,7 @@ import {
   LibraryIcon,
   LogoIcon,
   PinIcon,
+  PdfIcon,
   ReadPrefsIcon,
   RulerIcon,
   SettingsIcon,
@@ -80,6 +86,8 @@ import SpeechPanel from './features/SpeechPanel';
 import UnderstandPanel from './features/UnderstandPanel';
 import { TOOLBOX_STYLES } from './styles';
 
+const PdfReaderPanel = lazy(() => import('./features/PdfReaderPanel'));
+
 type ToolId =
   | 'read'
   | 'ruler'
@@ -88,10 +96,13 @@ type ToolId =
   | 'vocabulary'
   | 'actionmap'
   | 'library'
+  | 'pdf-reader'
   | 'settings';
 
 type AppProps = {
   host: HTMLElement;
+  initialTool?: ToolId;
+  standaloneReader?: boolean;
 };
 
 const PRIMARY_TOOLS: Array<{
@@ -115,6 +126,7 @@ const SECONDARY_TOOLS: Array<{
 }> = [
   { id: 'actionmap', label: 'ActionMap', title: 'Extract assignment tasks', Icon: ActionMapIcon },
   { id: 'library', label: 'Library', title: 'Learning library', Icon: LibraryIcon },
+  { id: 'pdf-reader', label: 'PDF Reader', title: 'Open a local PDF', Icon: PdfIcon },
   { id: 'settings', label: 'Settings', title: 'Account & backend settings', Icon: SettingsIcon },
 ];
 
@@ -126,11 +138,16 @@ const TOOL_TITLES: Record<ToolId, string> = {
   vocabulary: 'Vocabulary',
   actionmap: 'ActionMap',
   library: 'Learning Library',
+  'pdf-reader': 'PDF Reader',
   settings: 'Settings & Account',
 };
 
-export default function App({ host }: AppProps) {
-  const [activeTool, setActiveTool] = useState<ToolId | null>(null);
+export default function App({
+  host,
+  initialTool,
+  standaloneReader = false,
+}: AppProps) {
+  const [activeTool, setActiveTool] = useState<ToolId | null>(initialTool ?? null);
   const [railHovered, setRailHovered] = useState(false);
   const [railFocused, setRailFocused] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -146,6 +163,8 @@ export default function App({ host }: AppProps) {
   const [rulerState, setRulerState] = useState<RulerState>(DEFAULT_RULER_SETTINGS);
 
   const [pageSelection, setPageSelection] = useState<PageSelection | null>(null);
+  const [pdfSelection, setPdfSelection] = useState<PageSelection | null>(null);
+  const activeSelection = pdfSelection ?? pageSelection;
   const [textActionState, setTextActionState] = useState<TextActionState | null>(null);
   const [textActionRect, setTextActionRect] = useState<DOMRect | null>(null);
 
@@ -170,6 +189,7 @@ export default function App({ host }: AppProps) {
   const prefsSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestRequestIdRef = useRef<string | null>(null);
   const textActionSelectionIdRef = useRef<string | null>(null);
+  const pdfSelectionIdRef = useRef<string | null>(null);
   const railButtonRefs = useRef<Partial<Record<ToolId, HTMLButtonElement | null>>>({});
 
   // Hydrate persisted reading settings, ruler state, pin preference, and auth status.
@@ -244,14 +264,17 @@ export default function App({ host }: AppProps) {
         enabled: readingEnabled,
         preferences: readingPreferences,
       });
-    }, 250);
+      if (authStatus.authenticated && readingEnabled) {
+        void syncAccountPreferences(readingPreferences, rulerState.active);
+      }
+    }, 300);
 
     return () => {
       if (prefsSaveTimerRef.current) {
         clearTimeout(prefsSaveTimerRef.current);
       }
     };
-  }, [readingEnabled, readingPreferences]);
+  }, [authStatus.authenticated, readingEnabled, readingPreferences, rulerState.active]);
 
   // Track webpage text selections.
   useEffect(() => {
@@ -375,6 +398,20 @@ export default function App({ host }: AppProps) {
       enabled: false,
       preferences: DEFAULT_READING_PREFERENCES,
     });
+  }
+
+  async function handlePullAccountPreferences(): Promise<{ ok: boolean; message: string }> {
+    const res = await fetchAccountPreferences();
+    if (!res.success) {
+      return { ok: false, message: res.error.message };
+    }
+    const mapped = fromBackendPreferences(res.data, readingPreferences);
+    setReadingPreferences(mapped.preferences);
+    void saveReadingSettings({
+      enabled: readingEnabled,
+      preferences: mapped.preferences,
+    });
+    return { ok: true, message: 'Reading preferences synced from your NeuroEase account.' };
   }
 
   function handleToggleRuler(): void {
@@ -582,6 +619,23 @@ export default function App({ host }: AppProps) {
     setTextActionRect(null);
   }
 
+  const handlePdfSelectionChange = useCallback((selection: PageSelection | null) => {
+    const previousSelectionId = pdfSelectionIdRef.current;
+    if (
+      previousSelectionId &&
+      selection?.id !== previousSelectionId &&
+      textActionSelectionIdRef.current === previousSelectionId
+    ) {
+      latestRequestIdRef.current = null;
+      textActionSelectionIdRef.current = null;
+      setTextActionState(null);
+      setTextActionRect(null);
+    }
+
+    pdfSelectionIdRef.current = selection?.id ?? null;
+    setPdfSelection(selection);
+  }, []);
+
   async function handleSaveToLibrary(input: {
     itemType: 'explanation' | 'vocabulary';
     title: string;
@@ -648,12 +702,15 @@ export default function App({ host }: AppProps) {
   }
 
   const showLabels = railHovered || railFocused || pinned;
+  const visibleSecondaryTools = standaloneReader
+    ? SECONDARY_TOOLS
+    : SECONDARY_TOOLS.filter(({ id }) => id !== 'pdf-reader');
 
   return (
     <>
       <style>{TOOLBOX_STYLES}</style>
 
-      <div className="ne-root">
+      <div className={standaloneReader ? 'ne-root ne-root-standalone' : 'ne-root'}>
         {/* Docked Right-Edge Vertical Side Toolbar */}
         <aside
           className="ne-dock"
@@ -731,7 +788,7 @@ export default function App({ host }: AppProps) {
               <div className="ne-rail-divider" role="separator" />
 
               <div className="ne-rail-group" role="group" aria-label="Secondary tools">
-                {SECONDARY_TOOLS.map(({ id, label, title, Icon }) => {
+                {visibleSecondaryTools.map(({ id, label, title, Icon }) => {
                   const isActive = activeTool === id;
                   return (
                     <button
@@ -814,7 +871,7 @@ export default function App({ host }: AppProps) {
                   <SpeechPanel
                     state={speechState}
                     rate={speechRate}
-                    currentSelectionText={pageSelection?.text ?? null}
+                    currentSelectionText={activeSelection?.text ?? null}
                     pdfInfo={pdfInfo}
                     onExtractVisiblePdfText={() => extractTextFromPdfLayers(document)}
                     onReadText={handleReadAloud}
@@ -835,7 +892,7 @@ export default function App({ host }: AppProps) {
                 {(activeTool === 'explain' || activeTool === 'vocabulary') && (
                   <UnderstandPanel
                     mode={activeTool}
-                    currentSelectionText={pageSelection?.text ?? null}
+                    currentSelectionText={activeSelection?.text ?? null}
                     lastResult={textActionState}
                     authenticated={authStatus.authenticated}
                     syllableEnabled={featurePrefs.syllableAssistanceEnabled}
@@ -846,7 +903,7 @@ export default function App({ host }: AppProps) {
                       void runAiAction(
                         mode,
                         text,
-                        pageSelection?.id ?? createRequestId('manual'),
+                        activeSelection?.id ?? createRequestId('manual'),
                         null,
                       );
                     }}
@@ -858,7 +915,7 @@ export default function App({ host }: AppProps) {
                 {activeTool === 'actionmap' && (
                   <ActionMapPanel
                     authenticated={authStatus.authenticated}
-                    currentSelectionText={pageSelection?.text ?? null}
+                    currentSelectionText={activeSelection?.text ?? null}
                     session={actionMapSession}
                     onUpdateSession={setActionMapSession}
                     onOpenSettings={() => setActiveTool('settings')}
@@ -876,7 +933,20 @@ export default function App({ host }: AppProps) {
                   <SettingsPanel
                     authStatus={authStatus}
                     onAuthChange={setAuthStatus}
+                    onSyncPreferencesFromAccount={handlePullAccountPreferences}
                   />
+                )}
+
+                {activeTool === 'pdf-reader' && (
+                  <Suspense
+                    fallback={
+                      <div className="ne-hint-box" role="status">
+                        Loading the local PDF reader...
+                      </div>
+                    }
+                  >
+                    <PdfReaderPanel onSelectionChange={handlePdfSelectionChange} />
+                  </Suspense>
                 )}
               </div>
             </section>
@@ -884,12 +954,15 @@ export default function App({ host }: AppProps) {
         </aside>
 
         {/* Contextual Selection Toolbar (hidden while floating result card is open to avoid overlap) */}
-        {pageSelection && !(textActionState && textActionRect) && (
+        {activeSelection && !(textActionState && textActionRect) && (
           <SelectionToolbar
-            selection={pageSelection}
+            selection={activeSelection}
             onAction={handleSelectionToolbarAction}
             onReadAloud={handleSelectionReadAloud}
-            onDismiss={() => setPageSelection(null)}
+            onDismiss={() => {
+              setPageSelection(null);
+              setPdfSelection(null);
+            }}
           />
         )}
 
@@ -907,7 +980,7 @@ export default function App({ host }: AppProps) {
               void runAiAction(
                 textActionState.action,
                 textActionState.selectedText,
-                pageSelection?.id ?? createRequestId('retry'),
+                activeSelection?.id ?? createRequestId('retry'),
                 textActionRect,
               );
             }}
