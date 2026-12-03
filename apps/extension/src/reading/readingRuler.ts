@@ -1,184 +1,252 @@
+export type RulerState = {
+  active: boolean;
+  topRatio: number;
+  height: number;
+  opacity: number;
+};
 
-const RULER_ID = 'neuroease-reading-ruler';
+const RULER_HOST_ID = 'neuroease-reading-ruler';
+const KEYBOARD_STEP_PX = 20;
 
-const DEFAULT_RULER_HEIGHT = 48;
-const DEFAULT_OVERLAY_OPACITY = 0.35;
+let rulerHost: HTMLDivElement | null = null;
+let topShade: HTMLDivElement | null = null;
+let bottomShade: HTMLDivElement | null = null;
+let focusBand: HTMLDivElement | null = null;
 
-let rulerElement: HTMLDivElement | null = null;
-let active = false;
-let onRulerDeactivate: (() => void) | null = null;
+let state: RulerState = {
+  active: false,
+  topRatio: 0.45,
+  height: 48,
+  opacity: 0.35,
+};
 
-function createRuler(): HTMLDivElement {
-  const ruler = document.createElement('div');
+let onStateChange: ((next: RulerState) => void) | null = null;
 
-  ruler.id = RULER_ID;
+function clampHeight(height: number): number {
+  return Math.min(160, Math.max(24, Math.round(height)));
+}
 
-  Object.assign(ruler.style, {
+function clampOpacity(opacity: number): number {
+  return Math.min(0.8, Math.max(0.1, Number(opacity.toFixed(2))));
+}
+
+function getViewportHeight(): number {
+  return typeof window !== 'undefined' ? Math.max(100, window.innerHeight) : 800;
+}
+
+function computeClampedTopPx(): number {
+  const vh = getViewportHeight();
+  const maxTop = Math.max(0, vh - state.height);
+  const rawTop = state.topRatio * maxTop;
+  return Math.max(0, Math.min(rawTop, maxTop));
+}
+
+function syncDOM(): void {
+  if (!rulerHost || !topShade || !bottomShade || !focusBand) return;
+
+  const vh = getViewportHeight();
+  const bandTop = computeClampedTopPx();
+  const bandBottom = Math.min(vh, bandTop + state.height);
+
+  topShade.style.height = `${bandTop}px`;
+  topShade.style.background = `rgba(15, 23, 42, ${state.opacity})`;
+
+  bottomShade.style.height = `${Math.max(0, vh - bandBottom)}px`;
+  bottomShade.style.background = `rgba(15, 23, 42, ${state.opacity})`;
+
+  focusBand.style.top = `${bandTop}px`;
+  focusBand.style.height = `${state.height}px`;
+}
+
+function createRulerHost(): void {
+  if (rulerHost || !document.documentElement) return;
+  document.getElementById(RULER_HOST_ID)?.remove();
+
+  const host = document.createElement('div');
+  host.id = RULER_HOST_ID;
+  Object.assign(host.style, {
+    all: 'initial',
     position: 'fixed',
     inset: '0',
+    width: '100vw',
+    height: '100vh',
+    pointerEvents: 'none',
+    zIndex: '2147483645',
+  });
+
+  const shadow = host.attachShadow({ mode: 'open' });
+  const container = document.createElement('div');
+  Object.assign(container.style, {
+    position: 'relative',
     width: '100%',
     height: '100%',
     pointerEvents: 'none',
-    zIndex: '2147483646',
-    background: 'transparent',
     overflow: 'hidden',
   });
 
-  const topShade = document.createElement('div');
-  const bottomShade = document.createElement('div');
-
-  Object.assign(topShade.style, {
+  const top = document.createElement('div');
+  Object.assign(top.style, {
     position: 'absolute',
     top: '0',
     left: '0',
     width: '100%',
-    height: '50%',
-    background: `rgba(15, 23, 42, ${DEFAULT_OVERLAY_OPACITY})`,
+    pointerEvents: 'none',
   });
 
-  Object.assign(bottomShade.style, {
+  const bottom = document.createElement('div');
+  Object.assign(bottom.style, {
     position: 'absolute',
     bottom: '0',
     left: '0',
     width: '100%',
-    height: '50%',
-    background: `rgba(15, 23, 42, ${DEFAULT_OVERLAY_OPACITY})`,
+    pointerEvents: 'none',
   });
 
-  const focusBand = document.createElement('div');
-
-  Object.assign(focusBand.style, {
+  const band = document.createElement('div');
+  Object.assign(band.style, {
     position: 'absolute',
     left: '0',
     width: '100%',
-    height: `${DEFAULT_RULER_HEIGHT}px`,
-    background: 'rgba(255, 221, 87, 0.12)',
-    borderTop: '1px solid rgba(255, 221, 87, 0.8)',
-    borderBottom: '1px solid rgba(255, 221, 87, 0.8)',
+    background: 'transparent',
+    borderTop: '1.5px solid rgba(99, 102, 241, 0.68)',
+    borderBottom: '1.5px solid rgba(99, 102, 241, 0.68)',
     boxSizing: 'border-box',
+    pointerEvents: 'none',
   });
 
-  ruler.append(topShade, bottomShade, focusBand);
+  container.append(top, bottom, band);
+  shadow.appendChild(container);
+  document.documentElement.appendChild(host);
 
-  return ruler;
+  rulerHost = host;
+  topShade = top;
+  bottomShade = bottom;
+  focusBand = band;
 }
 
-function updateRulerPosition(clientY: number): void {
-  if (!rulerElement) return;
-
-  const topShade = rulerElement.children[0] as HTMLDivElement;
-  const bottomShade = rulerElement.children[1] as HTMLDivElement;
-  const focusBand = rulerElement.children[2] as HTMLDivElement;
-
-  const height = window.innerHeight;
-  const halfBand = DEFAULT_RULER_HEIGHT / 2;
-
-  const bandTop = Math.max(
-    0,
-    Math.min(clientY - halfBand, height - DEFAULT_RULER_HEIGHT),
-  );
-
-  const bandBottom = bandTop + DEFAULT_RULER_HEIGHT;
-
-  topShade.style.height = `${bandTop}px`;
-  bottomShade.style.height = `${height - bandBottom}px`;
-  focusBand.style.top = `${bandTop}px`;
-}
-
-function handlePointerMove(event: PointerEvent): void {
-  updateRulerPosition(event.clientY);
+function notifyChange(): void {
+  onStateChange?.({ ...state });
 }
 
 function handleResize(): void {
-  if (!rulerElement) return;
+  if (!state.active) return;
+  syncDOM();
+}
 
-  const focusBand = rulerElement.children[2] as HTMLDivElement;
-  const currentTop = Number.parseFloat(focusBand.style.top) || 0;
+function isEditingTarget(event: KeyboardEvent): boolean {
+  return event.composedPath().some((node) => {
+    if (!(node instanceof HTMLElement)) return false;
+    return (
+      node.isContentEditable ||
+      node.tagName === 'INPUT' ||
+      node.tagName === 'TEXTAREA' ||
+      node.tagName === 'SELECT'
+    );
+  });
+}
 
-  updateRulerPosition(
-    currentTop + DEFAULT_RULER_HEIGHT / 2,
-  );
+function handleKeyDown(event: KeyboardEvent): void {
+  if (!state.active || isEditingTarget(event)) return;
+
+  // Use Alt+Shift+ArrowUp/Down to avoid colliding with native browser/OS shortcuts or page Escape handlers.
+  if (!event.altKey || !event.shiftKey) return;
+
+  if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    moveReadingRuler(-KEYBOARD_STEP_PX);
+  } else if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    moveReadingRuler(KEYBOARD_STEP_PX);
+  }
 }
 
 export function startReadingRuler(
-  onDeactivate?: () => void,
-): void {
-  if (active || !document.documentElement) return;
+  initial?: Partial<Omit<RulerState, 'active'>>,
+  listener?: (next: RulerState) => void,
+): RulerState {
+  if (listener) {
+    onStateChange = listener;
+  }
 
-  onRulerDeactivate = onDeactivate ?? null;
+  state = {
+    active: true,
+    topRatio:
+      typeof initial?.topRatio === 'number' && Number.isFinite(initial.topRatio)
+        ? Math.min(1, Math.max(0, initial.topRatio))
+        : state.topRatio,
+    height:
+      typeof initial?.height === 'number' && Number.isFinite(initial.height)
+        ? clampHeight(initial.height)
+        : state.height,
+    opacity:
+      typeof initial?.opacity === 'number' && Number.isFinite(initial.opacity)
+        ? clampOpacity(initial.opacity)
+        : state.opacity,
+  };
 
-  rulerElement = createRuler();
+  if (!rulerHost) {
+    createRulerHost();
+    window.addEventListener('resize', handleResize);
+    document.addEventListener('keydown', handleKeyDown);
+  }
 
-  document.documentElement.appendChild(rulerElement);
-
-  active = true;
-
-  updateRulerPosition(window.innerHeight / 2);
-  document.addEventListener('keydown', handleKeyDown);
-  document.addEventListener('pointermove', handlePointerMove);
-  window.addEventListener('resize', handleResize);
+  syncDOM();
+  notifyChange();
+  return { ...state };
 }
 
-export function stopReadingRuler(): void {
-  if (!active) return;
-
-  document.removeEventListener('pointermove', handlePointerMove);
+export function stopReadingRuler(): RulerState {
   window.removeEventListener('resize', handleResize);
   document.removeEventListener('keydown', handleKeyDown);
-  rulerElement?.remove();
+  rulerHost?.remove();
 
-  rulerElement = null;
-  active = false;
-  onRulerDeactivate = null;
+  rulerHost = null;
+  topShade = null;
+  bottomShade = null;
+  focusBand = null;
+
+  state = { ...state, active: false };
+  notifyChange();
+  onStateChange = null;
+  return { ...state };
 }
 
+export function moveReadingRuler(deltaPx: number): RulerState {
+  if (!state.active) return { ...state };
 
-function handleKeyDown(event: KeyboardEvent): void {
-  if (!rulerElement) return;
+  const vh = getViewportHeight();
+  const maxTop = Math.max(0, vh - state.height);
+  const currentTop = computeClampedTopPx();
+  const nextTop = Math.max(0, Math.min(maxTop, currentTop + deltaPx));
 
- const isEditing = event.composedPath().some((node) => {
-    if (!(node instanceof HTMLElement)) return false;
+  state = {
+    ...state,
+    topRatio: maxTop > 0 ? nextTop / maxTop : 0,
+  };
 
-    return (
-        node.isContentEditable ||
-        ['INPUT', 'TEXTAREA', 'SELECT'].includes(node.tagName)
-    );
-    });
-
-    if (isEditing) return;
-
-  // Escape disables the ruler.
-  if (event.key === 'Escape') {
-    const notify = onRulerDeactivate;
-
-    stopReadingRuler();
-    notify?.();
-
-    return;
-  }
-
-  // Alt + Arrow Up/Down moves the ruler.
-  if (!event.altKey) return;
-
-  const movement = event.shiftKey ? 30 : 10;
-
-  const focusBand = rulerElement.children[2] as HTMLDivElement;
-  const currentTop = Number.parseFloat(focusBand.style.top) || 0;
-
-  let nextTop = currentTop;
-
-  if (event.key === 'ArrowUp') {
-    nextTop -= movement;
-  } else if (event.key === 'ArrowDown') {
-    nextTop += movement;
-  } else {
-    return;
-  }
-
-  event.preventDefault();
-
-  updateRulerPosition(
-    nextTop + DEFAULT_RULER_HEIGHT / 2,
-  );
+  syncDOM();
+  notifyChange();
+  return { ...state };
 }
 
+export function setRulerHeight(height: number): RulerState {
+  state = { ...state, height: clampHeight(height) };
+  if (state.active) {
+    syncDOM();
+  }
+  notifyChange();
+  return { ...state };
+}
+
+export function setRulerOpacity(opacity: number): RulerState {
+  state = { ...state, opacity: clampOpacity(opacity) };
+  if (state.active) {
+    syncDOM();
+  }
+  notifyChange();
+  return { ...state };
+}
+
+export function getRulerState(): RulerState {
+  return { ...state };
+}
