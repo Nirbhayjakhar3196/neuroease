@@ -13,27 +13,24 @@ export function CreateActionMapPage() {
   const [formError, setFormError] = useState("");
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
 
-  function runAnalysis() {
+  async function runAnalysis() {
     setFormError("");
     if (instructions.trim().length < 10) {
       setFormError("Please paste at least 10 characters of assignment instructions.");
       return;
     }
 
-    // Clear loading state without fake progress percentages.
     setStatus("loading");
-    setTimeout(() => {
-      try {
-        const created = createActionMapFromBrief(
-          title || "My new assignment",
-          instructions,
-          courseId || null
-        );
-        navigate(`/app/action-maps/${created.id}`);
-      } catch {
-        setStatus("error");
-      }
-    }, 650);
+    try {
+      const created = await createActionMapFromBrief(
+        title || "My new assignment",
+        instructions,
+        courseId || null
+      );
+      navigate(`/app/action-maps/${created.id}`);
+    } catch {
+      setStatus("error");
+    }
   }
 
   return (
@@ -56,15 +53,14 @@ export function CreateActionMapPage() {
       </div>
 
       {status === "loading" && (
-        <div className="panel">
-          <LoadingState message="Analysing assignment instructions..." />
-          <div style={{ marginTop: 14, textAlign: "center" }}>
-            <button
-              type="button"
-              className="btn secondary small"
-              onClick={() => setStatus("idle")}
-            >
-              Return to brief
+        <div className="panel" style={{ textAlign: "center", padding: "32px 24px" }}>
+          <LoadingState message="Analysing assignment instructions with Gemini AI..." />
+          <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 8 }}>
+            Extracting requirements, deadlines, and exact source quotations. Please wait...
+          </p>
+          <div style={{ marginTop: 16 }}>
+            <button type="button" className="btn" disabled style={{ opacity: 0.75, cursor: "wait" }}>
+              Creating ActionMap...
             </button>
           </div>
         </div>

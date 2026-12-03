@@ -263,27 +263,42 @@ export async function reviewActionMapForUser(
     );
 
     if (acceptedReqs.length > 0) {
-      const taskInserts = acceptedReqs.map((r) => ({
-        user_id: userId,
-        course_id: existing.courseId,
-        actionmap_id: actionmapId,
-        requirement_id: r.id,
-        title: r.description.slice(0, 300),
-        description: `Source: "${r.sourceQuote}"`,
-        status: "pending" as const,
-      }));
-
-      const { data: taskRows, error: taskError } = await supabase
+      // Idempotency guard: skip requirements that already have a generated task
+      const { data: existingTasks } = await supabase
         .from("tasks")
-        .insert(taskInserts)
-        .select("*");
+        .select("requirement_id")
+        .eq("actionmap_id", actionmapId)
+        .eq("user_id", userId)
+        .not("requirement_id", "is", null);
 
-      if (taskError) {
-        throw new AppError(500, "INTERNAL_ERROR", `Failed to generate tasks: ${taskError.message}`);
-      }
+      const existingReqIds = new Set(
+        (existingTasks ?? []).map((t) => t.requirement_id as string),
+      );
+      const newReqs = acceptedReqs.filter((r) => !existingReqIds.has(r.id));
 
-      for (const row of taskRows ?? []) {
-        createdTasks.push(mapTaskRow(row));
+      if (newReqs.length > 0) {
+        const taskInserts = newReqs.map((r) => ({
+          user_id: userId,
+          course_id: existing.courseId,
+          actionmap_id: actionmapId,
+          requirement_id: r.id,
+          title: r.description.slice(0, 300),
+          description: `Source: "${r.sourceQuote}"`,
+          status: "pending" as const,
+        }));
+
+        const { data: taskRows, error: taskError } = await supabase
+          .from("tasks")
+          .insert(taskInserts)
+          .select("*");
+
+        if (taskError) {
+          throw new AppError(500, "INTERNAL_ERROR", `Failed to generate tasks: ${taskError.message}`);
+        }
+
+        for (const row of taskRows ?? []) {
+          createdTasks.push(mapTaskRow(row));
+        }
       }
     }
   }

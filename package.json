@@ -5,6 +5,9 @@
     "apps/*",
     "packages/*"
   ],
+  "overrides": {
+    "rollup": "npm:@rollup/wasm-node@^4.40.0"
+  },
   "scripts": {
     "typecheck:contracts": "npm --workspace=@neuroease/contracts run typecheck"
   }
