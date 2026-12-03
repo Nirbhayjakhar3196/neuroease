@@ -25,8 +25,15 @@ const SECONDARY_ITEMS = [
   { to: "/about", label: "About NeuroEase", icon: Info },
 ];
 
-function getBreadcrumb(pathname: string) {
+function getBreadcrumb(pathname: string, library: { id: string; title: string }[]) {
   if (pathname.startsWith("/app/action-maps")) return "ACTIONMAPS";
+  if (pathname.startsWith("/app/library/")) {
+    const id = pathname.slice("/app/library/".length).split("/")[0];
+    const item = library.find((entry) => entry.id === id);
+    return item
+      ? `LEARNING LIBRARY / ${item.title.toUpperCase()}`
+      : "LEARNING LIBRARY / ITEM NOT FOUND";
+  }
   if (pathname.startsWith("/app/library")) return "LEARNING LIBRARY";
   if (pathname.startsWith("/app/accessibility")) return "MY ACCESSIBILITY";
   if (pathname.startsWith("/app/courses")) return "MY COURSES";
@@ -35,9 +42,17 @@ function getBreadcrumb(pathname: string) {
   return "OVERVIEW";
 }
 
-export function DashboardLayout() {
-  const { user } = useAppStore();
+export function DashboardLayout({
+  showCreateActionMap = false,
+}: {
+  showCreateActionMap?: boolean;
+}) {
+  const { user, library } = useAppStore();
   const location = useLocation();
+
+  if (!user.signedIn) {
+    return <Navigate to="/login" replace />;
+  }
 
   const initial = user.name.charAt(0).toUpperCase() || "P";
 
@@ -97,7 +112,7 @@ export function DashboardLayout() {
 
         <header className="app-top">
           <div className="breadcrumb">
-            NEUROEASE / STUDENT WORKSPACE / <span>{getBreadcrumb(location.pathname)}</span>
+            NEUROEASE / STUDENT WORKSPACE / <span>{getBreadcrumb(location.pathname, library)}</span>
           </div>
 
           <div className="app-top-actions">

@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { useAppStore } from "../hooks/useAppStore";
 
 const STEPS = [
   {
@@ -44,6 +45,8 @@ const STEPS = [
 ];
 
 export function HowItWorksPage() {
+  const { user } = useAppStore();
+
   return (
     <section className="paper-section">
       <div className="section-inner">
@@ -67,7 +70,14 @@ export function HowItWorksPage() {
         </div>
 
         <div style={{ marginTop: 28 }}>
-          <Link className="btn" to="/app/action-maps/new">
+          <Link
+            className="btn"
+            to={
+              user.signedIn
+                ? "/app/action-maps/new"
+                : "/login?redirect=%2Fapp%2Faction-maps%2Fnew"
+            }
+          >
             Try creating an ActionMap ✦
           </Link>
         </div>
@@ -197,6 +207,8 @@ export function AboutPage() {
 }
 
 export function AccessibilityInfoPage() {
+  const { user } = useAppStore();
+
   return (
     <section className="paper-section">
       <div className="section-inner">
@@ -238,7 +250,14 @@ export function AccessibilityInfoPage() {
         </div>
 
         <div style={{ marginTop: 26 }}>
-          <Link className="btn" to="/app/accessibility">
+          <Link
+            className="btn"
+            to={
+              user.signedIn
+                ? "/app/accessibility"
+                : "/login?redirect=%2Fapp%2Faccessibility"
+            }
+          >
             Try live reading controls ☼
           </Link>
         </div>

@@ -1,6 +1,6 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import type { LibraryItem, LibraryItemType } from "@neuroease/contracts";
-import { ConfirmDialog } from "../components/ConfirmDialog";
 import { LibraryShelfVisual } from "../components/LibraryShelfVisual";
 import { EmptyState } from "../components/StateFeedback";
 import { useAppStore } from "../hooks/useAppStore";
@@ -13,16 +13,9 @@ const TYPE_LABELS: Record<LibraryItemType, string> = {
 };
 
 export function LibraryPage() {
-  const {
-    library,
-    favouriteIds,
-    preferences,
-    addLibraryItem,
-    updateLibraryNote,
-    toggleFavouriteLibraryItem,
-    deleteLibraryItem,
-    showToast,
-  } = useAppStore();
+  const navigate = useNavigate();
+  const { library, favouriteIds, addLibraryItem, toggleFavouriteLibraryItem } =
+    useAppStore();
 
   const [viewMode, setViewMode] = useState<"shelf" | "list">("shelf");
   const [search, setSearch] = useState("");
@@ -34,10 +27,6 @@ export function LibraryPage() {
   const [originalContent, setOriginalContent] = useState("");
   const [processedContent, setProcessedContent] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
-
-  const [selectedItem, setSelectedItem] = useState<LibraryItem | null>(null);
-  const [noteDraft, setNoteDraft] = useState("");
-  const [itemToDelete, setItemToDelete] = useState<string | null>(null);
 
   const filtered = library
     .filter((item) => (typeFilter === "all" ? true : item.itemType === typeFilter))
@@ -67,24 +56,8 @@ export function LibraryPage() {
     setShowAdd(false);
   }
 
-  function openModal(item: LibraryItem) {
-    setSelectedItem(item);
-    setNoteDraft(item.processedContent ?? "");
-  }
-
-  function readModalAloud(item: LibraryItem) {
-    if (!("speechSynthesis" in window)) {
-      showToast("Read aloud is not supported in this browser.");
-      return;
-    }
-    window.speechSynthesis.cancel();
-    const text = `${item.title}. Original: ${item.originalContent}. ${
-      item.processedContent ? "Note: " + item.processedContent : ""
-    }`;
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = preferences.speechRate;
-    window.speechSynthesis.speak(utterance);
-    showToast("Reading saved material aloud.");
+  function openItemPage(item: LibraryItem) {
+    navigate(`/app/library/${item.id}`);
   }
 
   return (
@@ -213,9 +186,8 @@ export function LibraryPage() {
           <LibraryShelfVisual
             items={library}
             favouriteIds={favouriteIds}
-            onOpenItem={openModal}
+            onOpenItem={openItemPage}
             onToggleFavourite={toggleFavouriteLibraryItem}
-            onDeleteItem={(id) => setItemToDelete(id)}
             onSwitchToList={() => setViewMode("list")}
           />
         )
@@ -262,7 +234,7 @@ export function LibraryPage() {
                     key={item.id}
                     type="button"
                     className="library-item"
-                    onClick={() => openModal(item)}
+                    onClick={() => openItemPage(item)}
                   >
                     <div
                       style={{
@@ -286,111 +258,6 @@ export function LibraryPage() {
           )}
         </section>
       )}
-
-      {/* Side-by-side detail modal (original + explanation together) */}
-      {selectedItem && (
-        <div
-          className="modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="library-modal-title"
-        >
-          <div className="modal-card">
-            <div className="panel-head">
-              <div>
-                <span className="eyebrow">{TYPE_LABELS[selectedItem.itemType]}</span>
-                <h3 id="library-modal-title" style={{ marginTop: 4 }}>
-                  {selectedItem.title}
-                </h3>
-              </div>
-              <button
-                type="button"
-                className="btn secondary small"
-                onClick={() => setSelectedItem(null)}
-              >
-                Close ✕
-              </button>
-            </div>
-
-            <div className="eyebrow">ORIGINAL PASSAGE</div>
-            <div className="quote">{selectedItem.originalContent}</div>
-
-            {selectedItem.sourceUrl && (
-              <div style={{ marginBottom: 14 }}>
-                <a
-                  className="library-source-link"
-                  href={selectedItem.sourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Open original source ↗
-                </a>
-              </div>
-            )}
-
-            <div className="field">
-              <label htmlFor="modal-note">EXPLANATION / PERSONAL NOTE</label>
-              <textarea
-                id="modal-note"
-                value={noteDraft}
-                onChange={(e) => setNoteDraft(e.target.value)}
-                placeholder="Add your own note or explanation..."
-              />
-            </div>
-
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "space-between" }}>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <button
-                  type="button"
-                  className="btn small"
-                  onClick={() => {
-                    updateLibraryNote(selectedItem.id, noteDraft);
-                    setSelectedItem({ ...selectedItem, processedContent: noteDraft });
-                  }}
-                >
-                  Save note
-                </button>
-                <button
-                  type="button"
-                  className="btn secondary small"
-                  onClick={() => readModalAloud(selectedItem)}
-                >
-                  🔊 Listen
-                </button>
-                <button
-                  type="button"
-                  className="btn secondary small"
-                  onClick={() => toggleFavouriteLibraryItem(selectedItem.id)}
-                >
-                  {favouriteIds.includes(selectedItem.id) ? "★ Favourited" : "☆ Favourite"}
-                </button>
-              </div>
-              <button
-                type="button"
-                className="btn danger small"
-                onClick={() => setItemToDelete(selectedItem.id)}
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <ConfirmDialog
-        open={itemToDelete !== null}
-        title="Delete saved item?"
-        message="This will permanently remove this saved material from your Learning Library."
-        onCancel={() => setItemToDelete(null)}
-        onConfirm={() => {
-          if (itemToDelete) {
-            deleteLibraryItem(itemToDelete);
-            setSelectedItem(null);
-          }
-          setItemToDelete(null);
-        }}
-      />
     </div>
   );
 }
-

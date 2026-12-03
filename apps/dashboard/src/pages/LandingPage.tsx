@@ -1,6 +1,14 @@
 import { Link } from "react-router-dom";
+import { useAppStore } from "../hooks/useAppStore";
+
+function authTarget(signedIn: boolean, destination: string, authMode: "login" | "signup" = "login") {
+  if (signedIn) return destination;
+  return `/${authMode}?redirect=${encodeURIComponent(destination)}`;
+}
 
 export function LandingPage() {
+  const { user } = useAppStore();
+
   return (
     <div>
       {/* Section 1 — Hero and USP */}
@@ -17,7 +25,10 @@ export function LandingPage() {
             their original wording.
           </p>
           <div className="hero-actions">
-            <Link className="btn" to="/app/action-maps/new">
+            <Link
+              className="btn"
+              to={authTarget(user.signedIn, "/app/action-maps/new", "login")}
+            >
               Create an ActionMap ✦
             </Link>
             <a className="btn secondary" href="#how">
@@ -157,7 +168,10 @@ export function LandingPage() {
               review every AI-extracted interpretation beside its source quote, and decide
               what to do next.
             </p>
-            <Link className="btn" to="/app/action-maps">
+            <Link
+              className="btn"
+              to={authTarget(user.signedIn, "/app/action-maps", "login")}
+            >
               Explore ActionMap →
             </Link>
           </div>
@@ -216,10 +230,16 @@ export function LandingPage() {
           Step inside the student workspace and try creating or reviewing an ActionMap.
         </p>
         <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
-          <Link className="btn" to="/app/dashboard">
+          <Link
+            className="btn"
+            to={authTarget(user.signedIn, "/app/dashboard", "login")}
+          >
             Open student workspace ✿
           </Link>
-          <Link className="btn secondary" to="/signup">
+          <Link
+            className="btn secondary"
+            to={authTarget(user.signedIn, "/app/dashboard", "signup")}
+          >
             Create an account
           </Link>
         </div>
