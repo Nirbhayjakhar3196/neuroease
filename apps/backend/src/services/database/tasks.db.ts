@@ -1,6 +1,6 @@
 import type { CreateTaskRequest, Task, TaskStatus, UpdateTaskRequest } from "@neuroease/contracts";
 import { getSupabaseAdmin } from "../../config/database";
-import { AppError, notFoundError } from "../../utils/errors";
+import { AppError, forbiddenError, notFoundError } from "../../utils/errors";
 
 interface TaskRow {
   id: string;
@@ -50,6 +50,30 @@ export async function listTasksByUser(userId: string): Promise<Task[]> {
 
 export async function createTaskForUser(userId: string, input: CreateTaskRequest): Promise<Task> {
   const supabase = getSupabaseAdmin();
+
+  if (input.courseId) {
+    const { data: course } = await supabase
+      .from("courses")
+      .select("id")
+      .eq("id", input.courseId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (!course) {
+      throw forbiddenError("Referenced course does not belong to your account");
+    }
+  }
+
+  if (input.actionmapId) {
+    const { data: actionmap } = await supabase
+      .from("actionmaps")
+      .select("id")
+      .eq("id", input.actionmapId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (!actionmap) {
+      throw forbiddenError("Referenced ActionMap does not belong to your account");
+    }
+  }
   const { data, error } = await supabase
     .from("tasks")
     .insert({

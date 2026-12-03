@@ -1,9 +1,89 @@
 import { z } from 'zod';
 import { ApiErrorResponseSchema } from '@neuroease/contracts';
 import type { ExtensionErrorCode, ExtensionResult } from '../messaging/contracts';
-import { getApiBaseUrl, getAuthSession, setAuthSession } from './storageService';
+import { getApiBaseUrl, getAuthSession, setAuthSession, type AuthSession } from './storageService';
 
 const REQUEST_TIMEOUT_MS = 24_000;
+let refreshInFlight: Promise<AuthSession | null> | null = null;
+
+const RefreshDataSchema = z.object({
+  user: z.object({
+    id: z.string().min(1),
+    email: z.string().email().optional(),
+  }),
+  accessToken: z.string().min(1),
+  refreshToken: z.string().min(1).optional(),
+});
+
+export function isJwtExpired(token: string, skewSeconds = 30): boolean {
+  try {
+    const parts = token.split('.');
+    const payloadSegment = parts[1];
+    if (parts.length !== 3 || !payloadSegment) return true;
+    const base64 = payloadSegment.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const payload = JSON.parse(atob(padded)) as { exp?: number };
+    if (typeof payload.exp !== 'number') return false;
+    return Date.now() >= (payload.exp - skewSeconds) * 1000;
+  } catch {
+    return true;
+  }
+}
+
+export async function refreshExtensionSession(baseUrl?: string): Promise<AuthSession | null> {
+  if (refreshInFlight) {
+    return refreshInFlight;
+  }
+
+  refreshInFlight = (async () => {
+    const currentSession = await getAuthSession();
+    if (!currentSession?.refreshToken) {
+      await setAuthSession(null);
+      return null;
+    }
+
+    const resolvedBaseUrl = baseUrl ?? (await getApiBaseUrl());
+    try {
+      const response = await fetch(`${resolvedBaseUrl}/api/auth/refresh`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ refreshToken: currentSession.refreshToken }),
+      });
+
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+          await setAuthSession(null);
+        }
+        return null;
+      }
+
+      const rawJson = await response.json();
+      const parsedSuccess = SuccessEnvelopeSchema.safeParse(rawJson);
+      if (!parsedSuccess.success) return null;
+
+      const parsedData = RefreshDataSchema.safeParse(parsedSuccess.data.data);
+      if (!parsedData.success) return null;
+
+      const nextSession: AuthSession = {
+        accessToken: parsedData.data.accessToken,
+        refreshToken: parsedData.data.refreshToken ?? currentSession.refreshToken,
+        user: parsedData.data.user,
+      };
+      await setAuthSession(nextSession);
+      return nextSession;
+    } catch {
+      // Preserve existing session on temporary network errors
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
+}
 
 function mapErrorMessage(code: ExtensionErrorCode, fallback: string): string {
   switch (code) {
@@ -42,6 +122,7 @@ export async function callBackendApi<T>(options: {
   dataSchema: z.ZodType<T, z.ZodTypeDef, unknown>;
   requestId: string;
   requiresAuth?: boolean;
+  _retried?: boolean;
 }): Promise<ExtensionResult<T>> {
   const {
     path,
@@ -50,9 +131,17 @@ export async function callBackendApi<T>(options: {
     dataSchema,
     requestId,
     requiresAuth = false,
+    _retried = false,
   } = options;
 
-  const [baseUrl, session] = await Promise.all([getApiBaseUrl(), getAuthSession()]);
+  const isAuthAttempt =
+    path === '/api/auth/login' || path === '/api/auth/signup' || path === '/api/auth/refresh';
+  const baseUrl = await getApiBaseUrl();
+  let session = await getAuthSession();
+
+  if (!isAuthAttempt && session && isJwtExpired(session.accessToken)) {
+    session = await refreshExtensionSession(baseUrl);
+  }
 
   if (requiresAuth && !session?.accessToken) {
     return {
@@ -125,8 +214,11 @@ export async function callBackendApi<T>(options: {
     const parsedError = ApiErrorResponseSchema.safeParse(rawJson);
     if (parsedError.success) {
       const code = parsedError.data.error.code;
-      if (code === 'UNAUTHORIZED') {
-        await setAuthSession(null);
+      if ((code === 'UNAUTHORIZED' || response.status === 401) && !isAuthAttempt && !_retried) {
+        const refreshed = await refreshExtensionSession(baseUrl);
+        if (refreshed?.accessToken) {
+          return callBackendApi({ ...options, _retried: true });
+        }
       }
 
       return {

@@ -18,9 +18,21 @@ export function createApp() {
           callback(null, true);
           return;
         }
-        if (origin.startsWith("chrome-extension://") || env.corsOriginsList.includes(origin)) {
+        if (env.corsOriginsList.includes(origin)) {
           callback(null, true);
           return;
+        }
+        if (origin.startsWith("chrome-extension://")) {
+          const extId = origin.slice("chrome-extension://".length);
+          if (env.allowedExtensionIds.length > 0) {
+            if (env.allowedExtensionIds.includes(extId)) {
+              callback(null, true);
+              return;
+            }
+          } else if (env.NODE_ENV !== "production") {
+            callback(null, true);
+            return;
+          }
         }
         callback(new Error(`Origin ${origin} not allowed by CORS`));
       },

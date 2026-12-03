@@ -47,8 +47,14 @@ export const authApi = {
     return apiFetch("/api/auth/me");
   },
 
-  logout(): void {
-    setStoredAccessToken(null);
+  async logout(): Promise<void> {
+    try {
+      await apiFetch("/api/auth/logout", { method: "POST", token: null });
+    } catch {
+      // Ignore network errors on logout
+    } finally {
+      setStoredAccessToken(null);
+    }
   },
 };
 
