@@ -1,6 +1,14 @@
 import { Link } from "react-router-dom";
+import { useAppStore } from "../hooks/useAppStore";
+
+function authTarget(signedIn: boolean, destination: string, authMode: "login" | "signup" = "login") {
+  if (signedIn) return destination;
+  return `/${authMode}?redirect=${encodeURIComponent(destination)}`;
+}
 
 export function LandingPage() {
+  const { user } = useAppStore();
+
   return (
     <div>
       {/* Section 1 — Hero and USP */}
@@ -17,7 +25,10 @@ export function LandingPage() {
             their original wording.
           </p>
           <div className="hero-actions">
-            <Link className="btn" to="/app/action-maps/new">
+            <Link
+              className="btn"
+              to={authTarget(user.signedIn, "/app/action-maps/new", "login")}
+            >
               Create an ActionMap ✦
             </Link>
             <a className="btn secondary" href="#how">
@@ -118,22 +129,22 @@ export function LandingPage() {
           </div>
 
           <div className="features-grid">
-            <article className="feature-scrap">
+            <article className="feature-scrap info-card-pop">
               <div style={{ fontSize: 30 }}>🧩</div>
               <h3>Browser Extension</h3>
               <p>Select difficult passages or assignment instructions on any study page.</p>
             </article>
-            <article className="feature-scrap">
+            <article className="feature-scrap info-card-pop">
               <div style={{ fontSize: 30 }}>📖</div>
               <h3>Accessibility Profile</h3>
               <p>Save your own typography, spacing, contrast, ruler, and speech settings.</p>
             </article>
-            <article className="feature-scrap">
+            <article className="feature-scrap info-card-pop">
               <div style={{ fontSize: 30 }}>✂️</div>
               <h3>ActionMap</h3>
               <p>Extract requirements, verify them against source quotes, and plan tasks.</p>
             </article>
-            <article className="feature-scrap">
+            <article className="feature-scrap info-card-pop">
               <div style={{ fontSize: 30 }}>🧺</div>
               <h3>Learning Library</h3>
               <p>Keep original passages, explanations, and personal study notes together.</p>
@@ -157,7 +168,10 @@ export function LandingPage() {
               review every AI-extracted interpretation beside its source quote, and decide
               what to do next.
             </p>
-            <Link className="btn" to="/app/action-maps">
+            <Link
+              className="btn"
+              to={authTarget(user.signedIn, "/app/action-maps", "login")}
+            >
               Explore ActionMap →
             </Link>
           </div>
@@ -181,7 +195,7 @@ export function LandingPage() {
       {/* Section 6 & 7 — Personalisation & Trust and transparency */}
       <section className="paper-section torn-top" id="about">
         <div className="section-inner two-grid">
-          <div className="panel">
+          <div className="panel info-card-pop">
             <div className="kicker">PERSONALISATION</div>
             <h3>Your reading setup, not a fixed template.</h3>
             <p style={{ color: "var(--muted)" }}>
@@ -194,7 +208,7 @@ export function LandingPage() {
             </Link>
           </div>
 
-          <div className="panel">
+          <div className="panel info-card-pop">
             <div className="kicker">TRUST AND TRANSPARENCY</div>
             <h3>Support without taking the steering wheel.</h3>
             <ul style={{ paddingLeft: 18, margin: "10px 0 0", color: "var(--muted)" }}>
@@ -216,10 +230,16 @@ export function LandingPage() {
           Step inside the student workspace and try creating or reviewing an ActionMap.
         </p>
         <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
-          <Link className="btn" to="/app/dashboard">
+          <Link
+            className="btn"
+            to={authTarget(user.signedIn, "/app/dashboard", "login")}
+          >
             Open student workspace ✿
           </Link>
-          <Link className="btn secondary" to="/signup">
+          <Link
+            className="btn secondary"
+            to={authTarget(user.signedIn, "/app/dashboard", "signup")}
+          >
             Create an account
           </Link>
         </div>

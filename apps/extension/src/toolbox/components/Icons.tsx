@@ -112,6 +112,17 @@ export function LibraryIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+export function PdfIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...baseProps} {...props}>
+      <path d="M6 3h8l4 4v14H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+      <path d="M14 3v5h5" />
+      <path d="M7 16h2a1.5 1.5 0 0 0 0-3H7v5" />
+      <path d="M13 18v-5h1a2.5 2.5 0 0 1 0 5z" />
+    </svg>
+  );
+}
+
 export function SettingsIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...baseProps} {...props}>

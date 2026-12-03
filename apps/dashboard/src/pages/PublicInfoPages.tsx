@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { useAppStore } from "../hooks/useAppStore";
 
 const STEPS = [
   {
@@ -44,6 +45,8 @@ const STEPS = [
 ];
 
 export function HowItWorksPage() {
+  const { user } = useAppStore();
+
   return (
     <section className="paper-section">
       <div className="section-inner">
@@ -67,7 +70,14 @@ export function HowItWorksPage() {
         </div>
 
         <div style={{ marginTop: 28 }}>
-          <Link className="btn" to="/app/action-maps/new">
+          <Link
+            className="btn"
+            to={
+              user.signedIn
+                ? "/app/action-maps/new"
+                : "/login?redirect=%2Fapp%2Faction-maps%2Fnew"
+            }
+          >
             Try creating an ActionMap ✦
           </Link>
         </div>
@@ -90,7 +100,7 @@ export function FeaturesPage() {
         </div>
 
         <div className="two-grid">
-          <article className="panel">
+          <article className="panel info-card-pop">
             <div className="eyebrow">01 · ACTIONMAP</div>
             <h3>Source-linked assignment planning</h3>
             <p style={{ color: "var(--muted)" }}>
@@ -98,7 +108,7 @@ export function FeaturesPage() {
               source quotations. You decide whether to accept, edit, or reject every item.
             </p>
           </article>
-          <article className="panel">
+          <article className="panel info-card-pop">
             <div className="eyebrow">02 · MY ACCESSIBILITY</div>
             <h3>Configurable reading appearance</h3>
             <p style={{ color: "var(--muted)" }}>
@@ -106,7 +116,7 @@ export function FeaturesPage() {
               fonts, spacing, reading ruler, focus mode, and read-aloud support.
             </p>
           </article>
-          <article className="panel">
+          <article className="panel info-card-pop">
             <div className="eyebrow">03 · LEARNING LIBRARY</div>
             <h3>Original &amp; simplified material side by side</h3>
             <p style={{ color: "var(--muted)" }}>
@@ -114,7 +124,7 @@ export function FeaturesPage() {
               notes together so you never lose the original source meaning.
             </p>
           </article>
-          <article className="panel">
+          <article className="panel info-card-pop">
             <div className="eyebrow">04 · BROWSER EXTENSION</div>
             <h3>Capture from anywhere you study</h3>
             <p style={{ color: "var(--muted)" }}>
@@ -144,7 +154,7 @@ export function AboutPage() {
         </div>
 
         <div className="two-grid">
-          <article className="panel">
+          <article className="panel info-card-pop">
             <div className="eyebrow">1 · OUR MISSION</div>
             <h3>Why NeuroEase exists</h3>
             <p style={{ color: "var(--muted)", marginBottom: 0 }}>
@@ -153,7 +163,7 @@ export function AboutPage() {
             </p>
           </article>
 
-          <article className="panel">
+          <article className="panel info-card-pop">
             <div className="eyebrow">2 · THE PROBLEM</div>
             <h3>Why disconnected workflows matter</h3>
             <p style={{ color: "var(--muted)", marginBottom: 0 }}>
@@ -162,7 +172,7 @@ export function AboutPage() {
             </p>
           </article>
 
-          <article className="panel">
+          <article className="panel info-card-pop">
             <div className="eyebrow">3 · OUR APPROACH</div>
             <h3>Access, understand, organise and express</h3>
             <p style={{ color: "var(--muted)", marginBottom: 0 }}>
@@ -171,7 +181,7 @@ export function AboutPage() {
             </p>
           </article>
 
-          <article className="panel">
+          <article className="panel info-card-pop">
             <div className="eyebrow">4 · OUR PRINCIPLES</div>
             <h3>Personalisation, privacy &amp; transparency</h3>
             <p style={{ color: "var(--muted)", marginBottom: 0 }}>
@@ -181,7 +191,7 @@ export function AboutPage() {
           </article>
         </div>
 
-        <article className="panel" style={{ marginTop: 22, background: "#f5edda" }}>
+        <article className="panel info-card-pop" style={{ marginTop: 22, background: "#f5edda" }}>
           <div className="eyebrow">5 · OUR LIMITATIONS &amp; CURRENT STAGE</div>
           <h3>Honest prototype &amp; MVP note</h3>
           <p style={{ color: "var(--muted)", marginBottom: 0 }}>
@@ -197,6 +207,8 @@ export function AboutPage() {
 }
 
 export function AccessibilityInfoPage() {
+  const { user } = useAppStore();
+
   return (
     <section className="paper-section">
       <div className="section-inner">
@@ -211,7 +223,7 @@ export function AccessibilityInfoPage() {
         </div>
 
         <div className="three-grid">
-          <article className="panel">
+          <article className="panel info-card-pop">
             <div className="eyebrow">INTERFACE</div>
             <h3>Theme &amp; scaling</h3>
             <p style={{ color: "var(--muted)", marginBottom: 0 }}>
@@ -219,7 +231,7 @@ export function AccessibilityInfoPage() {
               mode, and reduced-motion preferences.
             </p>
           </article>
-          <article className="panel">
+          <article className="panel info-card-pop">
             <div className="eyebrow">READING</div>
             <h3>Typography &amp; spacing</h3>
             <p style={{ color: "var(--muted)", marginBottom: 0 }}>
@@ -227,7 +239,7 @@ export function AccessibilityInfoPage() {
               font size, letter spacing, line height, and reading ruler.
             </p>
           </article>
-          <article className="panel">
+          <article className="panel info-card-pop">
             <div className="eyebrow">VOICE &amp; CONTROL</div>
             <h3>Read aloud without AI</h3>
             <p style={{ color: "var(--muted)", marginBottom: 0 }}>
@@ -238,7 +250,14 @@ export function AccessibilityInfoPage() {
         </div>
 
         <div style={{ marginTop: 26 }}>
-          <Link className="btn" to="/app/accessibility">
+          <Link
+            className="btn"
+            to={
+              user.signedIn
+                ? "/app/accessibility"
+                : "/login?redirect=%2Fapp%2Faccessibility"
+            }
+          >
             Try live reading controls ☼
           </Link>
         </div>

@@ -1,12 +1,26 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAppStore } from "../hooks/useAppStore";
+
+function getSafeRedirect(searchParams: URLSearchParams): string {
+  const raw = searchParams.get("redirect");
+  if (raw && raw.startsWith("/") && !raw.startsWith("//")) {
+    return raw;
+  }
+  return "/app/dashboard";
+}
 
 export function LoginPage() {
   const { signInWithBackend } = useAppStore();
   const navigate = useNavigate();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [searchParams] = useSearchParams();
+  const redirectTo = getSafeRedirect(searchParams);
+  const redirectQuery = searchParams.get("redirect")
+    ? `?redirect=${encodeURIComponent(redirectTo)}`
+    : "";
+
+  const [email, setEmail] = useState("payal@university.edu");
+  const [password, setPassword] = useState("demo-password");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -16,21 +30,10 @@ export function LoginPage() {
       setError("Please enter both your email and password.");
       return;
     }
-    setError("");
-    setSubmitting(true);
-    try {
-      await signInWithBackend(email.trim(), password);
-      navigate("/app/dashboard");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Sign in failed.";
-      setError(
-        msg.toLowerCase().includes("invalid login")
-          ? "Account not registered or wrong password. Please create an account first."
-          : msg,
-      );
-    } finally {
-      setSubmitting(false);
-    }
+    const displayName = email.split("@")[0] || "Payal";
+    const formatted = displayName.charAt(0).toUpperCase() + displayName.slice(1);
+    signIn(formatted, email.trim());
+    navigate(redirectTo, { replace: true });
   }
 
   return (
@@ -83,7 +86,10 @@ export function LoginPage() {
 
           <p style={{ fontSize: 13, color: "var(--muted)", marginTop: 16 }}>
             New to NeuroEase?{" "}
-            <Link to="/signup" style={{ textDecoration: "underline", fontWeight: 700 }}>
+            <Link
+              to={`/signup${redirectQuery}`}
+              style={{ textDecoration: "underline", fontWeight: 700 }}
+            >
               Create an account
             </Link>
           </p>
@@ -96,8 +102,14 @@ export function LoginPage() {
 export function SignupPage() {
   const { signUpWithBackend } = useAppStore();
   const navigate = useNavigate();
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [searchParams] = useSearchParams();
+  const redirectTo = getSafeRedirect(searchParams);
+  const redirectQuery = searchParams.get("redirect")
+    ? `?redirect=${encodeURIComponent(redirectTo)}`
+    : "";
+
+  const [name, setName] = useState("Payal");
+  const [email, setEmail] = useState("payal@university.edu");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -108,16 +120,8 @@ export function SignupPage() {
       setError("Please add your name, a valid email, and a password of at least 6 characters.");
       return;
     }
-    setError("");
-    setSubmitting(true);
-    try {
-      await signUpWithBackend(name.trim(), email.trim(), password);
-      navigate("/app/dashboard");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create account.");
-    } finally {
-      setSubmitting(false);
-    }
+    signIn(name.trim(), email.trim());
+    navigate(redirectTo, { replace: true });
   }
 
   return (
@@ -183,7 +187,10 @@ export function SignupPage() {
 
           <p style={{ fontSize: 13, color: "var(--muted)", marginTop: 16 }}>
             Already have an account?{" "}
-            <Link to="/login" style={{ textDecoration: "underline", fontWeight: 700 }}>
+            <Link
+              to={`/login${redirectQuery}`}
+              style={{ textDecoration: "underline", fontWeight: 700 }}
+            >
               Sign in
             </Link>
           </p>
@@ -192,4 +199,3 @@ export function SignupPage() {
     </section>
   );
 }
-

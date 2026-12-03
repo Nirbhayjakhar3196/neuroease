@@ -1,0 +1,18 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-width: 360px;
+  min-height: 100%;
+  margin: 0;
+  background: #f6f1e8;
+}
+
+@media (prefers-color-scheme: dark) {
+  html,
+  body {
+    background: #171a1f;
+  }
+}

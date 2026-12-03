@@ -5,6 +5,8 @@ import type { PdfDocumentInfo } from '../../services/pdfService';
 import { analyzeWordSyllables } from '../../services/syllableService';
 import SyllableBreakdown from '../components/SyllableBreakdown';
 
+const MAX_UNDERSTAND_CHARS = 8000;
+
 type UnderstandPanelProps = {
   mode: 'explain' | 'vocabulary';
   currentSelectionText: string | null;
@@ -105,7 +107,7 @@ export default function UnderstandPanel({
               onClick={() => {
                 const text = onExtractVisiblePdfText();
                 if (text) {
-                  setManualInput(text.slice(0, 8000));
+                  setManualInput(text);
                 }
               }}
             >
@@ -143,7 +145,9 @@ export default function UnderstandPanel({
         </div>
       ) : (
         <div className="ne-control">
-          <label htmlFor={`ne-${mode}-input`}>Text to analyse (explicit submission only)</label>
+          <label htmlFor={`ne-${mode}-input`}>
+            Text to analyse (up to {MAX_UNDERSTAND_CHARS.toLocaleString()} characters)
+          </label>
           <textarea
             id={`ne-${mode}-input`}
             className="ne-textarea"
@@ -155,10 +159,21 @@ export default function UnderstandPanel({
         </div>
       )}
 
+      {activeText.length > MAX_UNDERSTAND_CHARS && (
+        <div className="ne-error-box" role="alert">
+          Explain and Vocabulary support up to {MAX_UNDERSTAND_CHARS.toLocaleString()}{' '}
+          characters. Select a shorter passage before submitting.
+        </div>
+      )}
+
       <button
         type="button"
         className="ne-btn ne-btn-primary"
-        disabled={!activeText || matchingResult?.status === 'loading'}
+        disabled={
+          !activeText ||
+          activeText.length > MAX_UNDERSTAND_CHARS ||
+          matchingResult?.status === 'loading'
+        }
         onClick={() => onRunAction(mode, activeText)}
       >
         {matchingResult?.status === 'loading'

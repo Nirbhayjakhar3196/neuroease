@@ -37,11 +37,14 @@ interface StudentProfile {
   name: string;
   email: string;
   signedIn: boolean;
+  explicitlySignedIn?: boolean;
 }
 
 interface AppStoreContextValue {
   user: StudentProfile;
   updateDisplayName: (name: string) => void;
+  authReady: boolean;
+  signIn: (name?: string, email?: string) => void;
   signInWithBackend: (email: string, password: string) => Promise<void>;
   signUpWithBackend: (name: string, email: string, password: string) => Promise<void>;
   signOut: () => void;
@@ -167,14 +170,20 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<StudentProfile>(() => {
     if (initialAuthenticated && saved?.user) {
       return { ...saved.user, signedIn: true };
+    const u = saved?.user;
+    if (u && u.signedIn === true && u.explicitlySignedIn === true) {
+      return u;
     }
     return {
-      name: "",
-      email: "",
+      name: u?.name ?? "Payal",
+      email: u?.email ?? "payal@university.edu",
       signedIn: false,
+      explicitlySignedIn: false,
     };
   });
   const [courses, setCourses] = useState<Course[]>(initialAuthenticated ? (saved?.courses ?? []) : []);
+  const [authReady] = useState(true);
+  const [courses, setCourses] = useState<Course[]>(saved?.courses ?? INITIAL_COURSES);
   const [actionMaps, setActionMaps] = useState<ActionMapWithRequirements[]>(
     initialAuthenticated ? (saved?.actionMaps ?? []) : []
   );
@@ -317,6 +326,14 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     if (!trimmed) return;
     setUser((prev) => ({ ...prev, name: trimmed }));
     showToast("Display name updated.");
+  function signIn(name = "Payal", email = "payal@university.edu") {
+    setUser({
+      name: name.trim() || "Payal",
+      email,
+      signedIn: true,
+      explicitlySignedIn: true,
+    });
+    showToast("Signed in to your workspace.");
   }
 
   async function signInWithBackend(email: string, password: string) {
@@ -342,6 +359,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     setStoredAccessToken(null);
     clearWorkspaceState();
     setUser({ name: "", email: "", signedIn: false });
+    setUser((prev) => ({ ...prev, signedIn: false, explicitlySignedIn: false }));
     showToast("Signed out.");
   }
 
@@ -728,6 +746,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         updateDisplayName,
+        authReady,
+        signIn,
         signInWithBackend,
         signUpWithBackend,
         signOut,

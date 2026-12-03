@@ -1,10 +1,15 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
+import { useAppStore } from "../hooks/useAppStore";
 
 export function PublicLayout() {
+  const { user } = useAppStore();
   const [menuOpen, setMenuOpen] = useState(false);
 
   const closeMenu = () => setMenuOpen(false);
+  const getStartedTarget = user.signedIn
+    ? "/app/dashboard"
+    : "/signup?redirect=%2Fapp%2Fdashboard";
 
   return (
     <div>
@@ -59,7 +64,7 @@ export function PublicLayout() {
           <Link to="/login" onClick={closeMenu}>
             SIGN IN
           </Link>
-          <Link className="btn small" to="/signup" onClick={closeMenu}>
+          <Link className="btn small" to={getStartedTarget} onClick={closeMenu}>
             Get started ↗
           </Link>
         </nav>

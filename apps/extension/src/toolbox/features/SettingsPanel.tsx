@@ -11,11 +11,13 @@ import {
 type SettingsPanelProps = {
   authStatus: AuthStatusPayload;
   onAuthChange: (next: AuthStatusPayload) => void;
+  onSyncPreferencesFromAccount?: () => Promise<{ ok: boolean; message: string }>;
 };
 
 export default function SettingsPanel({
   authStatus,
   onAuthChange,
+  onSyncPreferencesFromAccount,
 }: SettingsPanelProps) {
   const [apiUrl, setApiUrl] = useState(authStatus.apiBaseUrl);
   const [healthText, setHealthText] = useState<string | null>(null);
@@ -78,7 +80,26 @@ export default function SettingsPanel({
 
     setPassword('');
     onAuthChange(res.data);
+    if (onSyncPreferencesFromAccount) {
+      const syncRes = await onSyncPreferencesFromAccount();
+      setMessage({
+        kind: 'ok',
+        text: syncRes.ok
+          ? 'Signed in and synced reading preferences from your account.'
+          : 'Signed in successfully.',
+      });
+      return;
+    }
     setMessage({ kind: 'ok', text: 'Signed in successfully.' });
+  }
+
+  async function handleManualPreferenceSync(): Promise<void> {
+    if (!onSyncPreferencesFromAccount) return;
+    setBusy(true);
+    setMessage(null);
+    const res = await onSyncPreferencesFromAccount();
+    setBusy(false);
+    setMessage({ kind: res.ok ? 'ok' : 'err', text: res.message });
   }
 
   async function handleLogout(): Promise<void> {
@@ -133,14 +154,26 @@ export default function SettingsPanel({
           <p>
             <strong>Signed in:</strong> {authStatus.user.email ?? authStatus.user.id}
           </p>
-          <button
-            type="button"
-            className="ne-btn ne-btn-secondary"
-            disabled={busy}
-            onClick={() => void handleLogout()}
-          >
-            Sign out
-          </button>
+          <div className="ne-result-actions">
+            {onSyncPreferencesFromAccount && (
+              <button
+                type="button"
+                className="ne-btn ne-btn-secondary"
+                disabled={busy}
+                onClick={() => void handleManualPreferenceSync()}
+              >
+                Sync preferences
+              </button>
+            )}
+            <button
+              type="button"
+              className="ne-btn ne-btn-secondary"
+              disabled={busy}
+              onClick={() => void handleLogout()}
+            >
+              Sign out
+            </button>
+          </div>
         </div>
       ) : (
         <form className="ne-panel-stack" onSubmit={(event) => void handleAuthSubmit(event)}>
