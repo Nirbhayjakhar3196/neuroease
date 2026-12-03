@@ -1,10 +1,12 @@
 import { Router } from "express";
 import { isSupabaseConfigured } from "../config/database";
+import { actionMapExtractRouter, actionmapsRouter } from "../modules/actionmaps/actionmaps.routes";
 import { authRouter } from "../modules/auth/auth.routes";
 import { coursesRouter } from "../modules/courses/courses.routes";
 import { libraryRouter } from "../modules/library/library.routes";
 import { preferencesRouter } from "../modules/preferences/preferences.routes";
 import { tasksRouter } from "../modules/tasks/tasks.routes";
+import { understandRouter } from "../modules/understand/understand.routes";
 import { checkDatabaseHealth } from "../services/database/health.db";
 import { sendError, sendSuccess } from "../utils/response";
 
@@ -40,4 +42,10 @@ apiRouter.use("/preferences", preferencesRouter);
 apiRouter.use("/tasks", tasksRouter);
 apiRouter.use("/library", libraryRouter);
 apiRouter.use("/courses", coursesRouter);
+apiRouter.use("/actionmaps", actionmapsRouter);
 
+// Versioned v1 endpoints for Chrome Extension & Dashboard handoff
+apiRouter.use("/v1/understand", understandRouter);
+apiRouter.use("/v1/action-map", actionMapExtractRouter);
+apiRouter.use("/v1/actionmaps", actionmapsRouter);
+apiRouter.use("/v1/library/items", libraryRouter);

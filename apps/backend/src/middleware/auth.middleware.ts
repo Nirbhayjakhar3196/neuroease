@@ -36,3 +36,35 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
   }
 }
 
+/**
+ * Attaches req.user if a valid Bearer token is present, otherwise continues without failing.
+ */
+export async function optionalAuth(req: Request, _res: Response, next: NextFunction): Promise<void> {
+  try {
+    const authHeader = req.header("authorization");
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      next();
+      return;
+    }
+
+    const token = authHeader.slice("Bearer ".length).trim();
+    if (!token || !isSupabaseConfigured()) {
+      next();
+      return;
+    }
+
+    const supabase = getSupabaseAuth();
+    const { data, error } = await supabase.auth.getUser(token);
+    if (!error && data.user) {
+      req.user = {
+        id: data.user.id,
+        email: data.user.email,
+      };
+    }
+
+    next();
+  } catch {
+    next();
+  }
+}
+

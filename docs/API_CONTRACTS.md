@@ -1,13 +1,12 @@
-# NeuroEase API & Messaging Contracts
+# NeuroEase API & Messaging Contracts (Extension + Dashboard Handoff)
 
-Single source of truth lives in [`packages/contracts`](../packages/contracts/src/index.ts) (`@neuroease/contracts`).
-All Backend routes, Extension content/background scripts, and Dashboard API clients **must** import schemas and types from `@neuroease/contracts`.
+**Base URL (Dev):** `http://localhost:5000`  
+**Single Source of Truth:** [`packages/contracts`](../packages/contracts/src/index.ts) (`@neuroease/contracts`)  
+**Postman Collection:** [`docs/NeuroEase.postman_collection.json`](./NeuroEase.postman_collection.json)
 
 ---
 
 ## 1. Standard Response Envelope
-
-Every HTTP endpoint returns this exact JSON shape:
 
 ### Success (`2xx`)
 ```json
@@ -33,108 +32,109 @@ Every HTTP endpoint returns this exact JSON shape:
 }
 ```
 
-### Standard Error Codes
-`VALIDATION_ERROR` | `UNAUTHORIZED` | `FORBIDDEN` | `NOT_FOUND` | `AI_PROVIDER_ERROR` | `AI_TIMEOUT` | `AI_INVALID_OUTPUT` | `RATE_LIMITED` | `INTERNAL_ERROR`
+**Error Codes:** `VALIDATION_ERROR` (400/413), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `RATE_LIMITED` (429), `AI_PROVIDER_ERROR` (502/503), `AI_INVALID_OUTPUT` (502), `AI_TIMEOUT` (504), `INTERNAL_ERROR` (500).
 
 ---
 
 ## 2. Endpoints Overview
 
-| Method | Endpoint | Request Schema | Response Data Schema |
+| Method | Endpoint | Auth | Request Body |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/understand/explain` | `UnderstandRequestSchema` | `UnderstandDataSchema` |
-| `POST` | `/api/understand/simplify` | `UnderstandRequestSchema` | `UnderstandDataSchema` |
-| `POST` | `/api/understand/vocabulary` | `UnderstandRequestSchema` | `UnderstandDataSchema` |
-| `POST` | `/api/actionmaps` | `CreateActionMapRequestSchema` | `ActionMapWithRequirementsSchema` |
-| `GET` | `/api/actionmaps` | — | `ActionMapSchema[]` |
-| `GET` | `/api/actionmaps/:id` | — | `ActionMapWithRequirementsSchema` |
-| `PATCH` | `/api/actionmaps/:id` | `UpdateActionMapRequestSchema` | `ActionMapWithRequirementsSchema` |
-| `POST` | `/api/actionmaps/:id/review` | `ReviewActionMapRequestSchema` | `ReviewActionMapDataSchema` |
-| `POST` | `/api/tasks` | `CreateTaskRequestSchema` | `TaskSchema` |
-| `GET` | `/api/tasks` | — | `TaskSchema[]` |
-| `PATCH` | `/api/tasks/:id` | `UpdateTaskRequestSchema` | `TaskSchema` |
-| `GET` | `/api/library` | — | `LibraryItemSchema[]` |
-| `POST` | `/api/library` | `CreateLibraryItemRequestSchema` | `LibraryItemSchema` |
-| `DELETE` | `/api/library/:id` | — | `{ deletedId: string }` |
-| `GET` | `/api/preferences` | — | `AccessibilityPreferencesSchema` |
-| `PUT` | `/api/preferences` | `UpdatePreferencesRequestSchema` | `AccessibilityPreferencesSchema` |
-| `GET` | `/api/courses` | — | `CourseSchema[]` |
-| `POST` | `/api/courses` | `CreateCourseRequestSchema` | `CourseSchema` |
+| `GET` | `/api/health` | No | — |
+| `GET` | `/api/health/db` | No | — |
+| `POST` | `/api/auth/signup` | No | `{ email, password, displayName? }` |
+| `POST` | `/api/auth/login` | No | `{ email, password }` |
+| `GET` | `/api/auth/me` | Bearer | — |
+| `POST` | `/api/v1/understand/explain` | Optional | `{ selectedText, context? }` (or `{ text }`) |
+| `POST` | `/api/v1/understand/vocabulary` | Optional | `{ selectedText, context? }` (or `{ text }`) |
+| `POST` | `/api/v1/action-map/extract` | Optional | `{ selectedText, source? }` |
+| `POST` | `/api/v1/actionmaps` | Bearer | `{ selectedText, source?, courseId? }` |
+| `GET` | `/api/v1/actionmaps` | Bearer | — |
+| `GET` | `/api/v1/actionmaps/:id` | Bearer | — |
+| `PATCH` | `/api/v1/actionmaps/:id` | Bearer | `{ title?, status?, courseId? }` |
+| `POST` | `/api/v1/actionmaps/:id/review` | Bearer | `{ requirements: [...], generateTasks? }` |
+| `GET` | `/api/v1/library/items` | Bearer | — |
+| `POST` | `/api/v1/library/items` | Bearer | `{ itemType, title, originalContent, processedContent?, sourceUrl? }` |
+| `GET` | `/api/v1/library/items/:id` | Bearer | — |
+| `DELETE` | `/api/v1/library/items/:id` | Bearer | — |
+| `GET` / `POST` / `PATCH` | `/api/tasks`, `/api/tasks/:id` | Bearer | Task payload |
+| `GET` / `PUT` | `/api/preferences` | Bearer | Accessibility preferences |
+| `GET` / `POST` | `/api/courses` | Bearer | `{ title, description? }` |
 
 ---
 
-## 3. Core Examples
+## 3. AI Handoff Examples
 
-### `POST /api/understand/explain`
+### `POST /api/v1/understand/explain`
 **Request:**
 ```json
 {
-  "action": "explain",
-  "selectedText": "Photosynthesis converts light energy into chemical energy.",
-  "pageUrl": "https://example.edu/biology"
+  "selectedText": "Photosynthesis is the process by which plants convert light energy into chemical energy.",
+  "context": {
+    "sourceTitle": "Biology notes",
+    "sourceUrl": "https://example.com/biology"
+  }
 }
 ```
-**Response:**
+**Response `data`:**
 ```json
 {
-  "success": true,
-  "data": {
-    "action": "explain",
-    "originalText": "Photosynthesis converts light energy into chemical energy.",
-    "result": "Plants take sunlight and turn it into stored food energy."
-  },
-  "error": null
+  "explanation": "Photosynthesis is how plants use sunlight to make their own food.",
+  "keyPoints": ["Plants use sunlight.", "Light energy becomes stored chemical energy."],
+  "originalText": "Photosynthesis is the process by which plants convert light energy into chemical energy.",
+  "insufficientContext": false
+}
+```
+*(Optional/nullable: `context`, `insufficientContext`)*
+
+### `POST /api/v1/understand/vocabulary`
+**Request:** `{ "selectedText": "The organism adapts to its environment through natural selection." }`  
+**Response `data`:**
+```json
+{
+  "words": [
+    {
+      "word": "Organism",
+      "definition": "A living thing, such as a plant, animal, or microorganism.",
+      "contextMeaning": "The living thing being discussed in the passage.",
+      "example": "A bacterium is a single-celled organism."
+    }
+  ],
+  "originalText": "The organism adapts to its environment through natural selection.",
+  "insufficientContext": false
 }
 ```
 
-### `POST /api/actionmaps`
+### `POST /api/v1/action-map/extract`
 **Request:**
 ```json
 {
-  "instructionsText": "Prepare a 2,000-word report with at least 5 academic references by 15 December.",
-  "title": "Renewable Energy Report",
-  "sourceUrl": "https://lms.example.edu/assignments/12"
+  "selectedText": "Submit a report of at least 1500 words by 15 December. Include an introduction, three case studies and a conclusion. References are optional.",
+  "source": { "title": "Assignment instructions", "url": "https://example.com/assignment" }
 }
 ```
-**Response (`data`):**
+**Response `data`:**
 ```json
 {
-  "id": "uuid",
-  "userId": "uuid",
-  "courseId": null,
-  "title": "Renewable Energy Report",
-  "originalText": "Prepare a 2,000-word report with at least 5 academic references by 15 December.",
-  "sourceUrl": "https://lms.example.edu/assignments/12",
-  "status": "in_review",
-  "createdAt": "2026-12-01T12:00:00.000Z",
-  "updatedAt": "2026-12-01T12:00:00.000Z",
+  "suggestedTitle": "Assignment Report",
+  "summary": "Prepare and submit a report of at least 1500 words.",
   "requirements": [
     {
-      "id": "uuid",
-      "actionmapId": "uuid",
-      "description": "Prepare a report of 2,000 words",
-      "sourceQuote": "Prepare a 2,000-word report",
-      "requirementType": "quantity",
+      "id": "req_001",
+      "description": "Submit a report.",
+      "sourceQuote": "Submit a report",
+      "type": "deliverable",
+      "mandatory": true,
+      "quantity": null,
+      "unit": null,
       "deadline": null,
-      "quantity": 2000,
-      "unit": "words",
       "condition": null,
+      "dependencies": [],
       "ambiguity": null,
-      "reviewStatus": "pending_review",
-      "createdAt": "2026-12-01T12:00:00.000Z",
-      "updatedAt": "2026-12-01T12:00:00.000Z"
+      "confidence": 1
     }
-  ]
+  ],
+  "ambiguities": []
 }
 ```
-
----
-
-## 4. Chrome Extension Messaging
-
-All `chrome.runtime.sendMessage` calls use `ExtensionMessageSchema`:
-* `UNDERSTAND_TEXT` (includes `requestId` + `selectionId` to discard stale responses)
-* `CREATE_ACTIONMAP` (includes `requestId`)
-* `SAVE_LIBRARY_ITEM` (includes `requestId`)
-* `SYNC_PREFERENCES` (includes `requestId`)
-* `OPEN_SIDE_PANEL` (`view`: `"actionmap" | "library" | "settings"`)
+*(Nullable fields per requirement: `quantity`, `unit`, `deadline`, `condition`, `ambiguity`. Missing years in dates keep `deadline.normalized = null`.)*

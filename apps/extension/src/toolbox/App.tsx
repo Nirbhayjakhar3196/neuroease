@@ -1,554 +1,938 @@
-
 import { useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
-import type { PointerEvent as ReactPointerEvent , KeyboardEvent as ReactKeyboardEvent} from 'react';
-import Read from './features/Read';
-import SelectionToolbar from '../selection/selectionToolbar';
-
+import type { ActionMapExtractionResult } from '@neuroease/contracts';
+import {
+  applyMathAccessibility,
+  resetMathAccessibility,
+} from '../reading/mathAccessibility';
 import {
   applyReadingPreferences,
   resetReadingPreferences,
   type ReadingPreferences,
 } from '../reading/readingEngine';
-
 import {
+  detectPdfDocument,
+  extractTextFromPdfLayers,
+  type PdfDocumentInfo,
+} from '../services/pdfService';
+import {
+  moveReadingRuler,
+  setRulerHeight,
+  setRulerOpacity,
   startReadingRuler,
   stopReadingRuler,
+  type RulerState,
 } from '../reading/readingRuler';
-
 import {
   startSelectionTracking,
   type PageSelection,
 } from '../selection/selectionManager';
+import SelectionToolbar, { type SelectionAiAction } from '../selection/SelectionToolbar';
+import TextActionResult, { type TextActionState } from '../selection/TextActionResult';
+import { createRequestId } from '../messaging/extensionClient';
+import type { AuthStatusPayload } from '../messaging/contracts';
+import { extractActionMap } from '../services/actionMapService';
+import { getAuthStatus } from '../services/authService';
+import { requestUnderstandAction } from '../services/explainService';
+import { saveToLibrary } from '../services/libraryService';
+import {
+  pauseSpeech,
+  resumeSpeech,
+  setSpeechRate as setSpeechRateInEngine,
+  speakText,
+  stopSpeech,
+} from '../services/speechService';
+import {
+  DEFAULT_API_BASE_URL,
+  DEFAULT_FEATURE_PREFERENCES,
+  DEFAULT_READING_PREFERENCES,
+  DEFAULT_RULER_SETTINGS,
+  getFeaturePreferences,
+  getReadingSettings,
+  getRulerSettings,
+  getToolbarPinned,
+  saveFeaturePreferences,
+  saveReadingSettings,
+  saveRulerSettings,
+  saveToolbarPinned,
+  type ExtensionFeaturePreferences,
+} from '../services/storageService';
+import {
+  ActionMapIcon,
+  ChevronRightIcon,
+  ExplainIcon,
+  LibraryIcon,
+  LogoIcon,
+  PinIcon,
+  ReadPrefsIcon,
+  RulerIcon,
+  SettingsIcon,
+  SpeechIcon,
+  VocabIcon,
+} from './components/Icons';
+import SpeechPlayer, { type SpeechState } from './components/SpeechPlayer';
+import ActionMapPanel, { type ActionMapSessionState } from './features/ActionMapPanel';
+import LibraryPanel from './features/LibraryPanel';
+import Read from './features/Read';
+import RulerPanel from './features/RulerPanel';
+import SettingsPanel from './features/SettingsPanel';
+import SpeechPanel from './features/SpeechPanel';
+import UnderstandPanel from './features/UnderstandPanel';
+import { TOOLBOX_STYLES } from './styles';
 
-const destinations = [
-  'Home',
-  'Read',
-  'Understand',
-  'ActionMap',
-  'Library',
-] as const;
-
-type Destination = (typeof destinations)[number];
-
-type Position = {
-  left: number;
-  top: number;
-};
+type ToolId =
+  | 'read'
+  | 'ruler'
+  | 'speech'
+  | 'explain'
+  | 'vocabulary'
+  | 'actionmap'
+  | 'library'
+  | 'settings';
 
 type AppProps = {
   host: HTMLElement;
 };
 
-const STORAGE_KEY = 'neuroeasePosition';
-const DEFAULT_READING_PREFERENCES: ReadingPreferences = {
-  fontSize: 18,
-  lineHeight: 1.6,
-  letterSpacing: 0.3,
-  fontFamily: 'Arial, sans-serif',
+const PRIMARY_TOOLS: Array<{
+  id: ToolId;
+  label: string;
+  title: string;
+  Icon: typeof ReadPrefsIcon;
+}> = [
+  { id: 'read', label: 'Reading Prefs', title: 'Reading preferences', Icon: ReadPrefsIcon },
+  { id: 'ruler', label: 'Reading Ruler', title: 'Reading ruler', Icon: RulerIcon },
+  { id: 'speech', label: 'Read Aloud', title: 'Read aloud controls', Icon: SpeechIcon },
+  { id: 'explain', label: 'Explain', title: 'Explain selected text', Icon: ExplainIcon },
+  { id: 'vocabulary', label: 'Vocabulary', title: 'Define difficult words', Icon: VocabIcon },
+];
+
+const SECONDARY_TOOLS: Array<{
+  id: ToolId;
+  label: string;
+  title: string;
+  Icon: typeof ActionMapIcon;
+}> = [
+  { id: 'actionmap', label: 'ActionMap', title: 'Extract assignment tasks', Icon: ActionMapIcon },
+  { id: 'library', label: 'Library', title: 'Learning library', Icon: LibraryIcon },
+  { id: 'settings', label: 'Settings', title: 'Account & backend settings', Icon: SettingsIcon },
+];
+
+const TOOL_TITLES: Record<ToolId, string> = {
+  read: 'Reading Preferences',
+  ruler: 'Reading Ruler',
+  speech: 'Read Aloud',
+  explain: 'Explain',
+  vocabulary: 'Vocabulary',
+  actionmap: 'ActionMap',
+  library: 'Learning Library',
+  settings: 'Settings & Account',
 };
 
 export default function App({ host }: AppProps) {
-  const [expanded, setExpanded] = useState(false);
-  const [active, setActive] = useState<Destination>('Home');
-  const [rulerActive, setRulerActive] = useState(false);
-  const dragging = useRef(false);
+  const [activeTool, setActiveTool] = useState<ToolId | null>(null);
+  const [railHovered, setRailHovered] = useState(false);
+  const [railFocused, setRailFocused] = useState(false);
+  const [pinned, setPinned] = useState(false);
+
+  const [readingEnabled, setReadingEnabled] = useState(false);
   const [readingPreferences, setReadingPreferences] =
-  useState<ReadingPreferences>(DEFAULT_READING_PREFERENCES);
-  const [pageSelection, setPageSelection] =
-  useState<PageSelection | null>(null);
+    useState<ReadingPreferences>(DEFAULT_READING_PREFERENCES);
+  const [featurePrefs, setFeaturePrefs] =
+    useState<ExtensionFeaturePreferences>(DEFAULT_FEATURE_PREFERENCES);
+  const [pdfInfo, setPdfInfo] = useState<PdfDocumentInfo>(() =>
+    detectPdfDocument(document, window.location),
+  );
+  const [rulerState, setRulerState] = useState<RulerState>(DEFAULT_RULER_SETTINGS);
 
-  function handleSelectionAction(
-    action: string,
-    selectedText: string,
-    ) {
-    console.log('NeuroEase action:', action);
-    console.log('Selected text:', selectedText);
-    }
+  const [pageSelection, setPageSelection] = useState<PageSelection | null>(null);
+  const [textActionState, setTextActionState] = useState<TextActionState | null>(null);
+  const [textActionRect, setTextActionRect] = useState<DOMRect | null>(null);
 
-  function handleApplyReadingPreferences() {
-    applyReadingPreferences(readingPreferences);
-  }
+  const [speechState, setSpeechState] = useState<SpeechState>({ status: 'idle' });
+  const [speechRate, setSpeechRate] = useState(1);
 
-  function handleResetReadingPreferences() {
-    resetReadingPreferences();
-    setReadingPreferences(DEFAULT_READING_PREFERENCES);
-  }
+  const [authStatus, setAuthStatus] = useState<AuthStatusPayload>({
+    authenticated: false,
+    user: null,
+    apiBaseUrl: DEFAULT_API_BASE_URL,
+  });
 
-  function handleToggleReadingRuler() {
-    if (rulerActive) {
-        stopReadingRuler();
-        setRulerActive(false);
-        return;
-    }
+  const [actionMapSession, setActionMapSession] = useState<ActionMapSessionState>({
+    sourceText: '',
+    extraction: null,
+    saved: null,
+    createdTasks: [],
+  });
 
-    startReadingRuler(() => {
-        setRulerActive(false);
-    });
+  const hydratedRef = useRef(false);
+  const hoverCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prefsSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestRequestIdRef = useRef<string | null>(null);
+  const textActionSelectionIdRef = useRef<string | null>(null);
+  const railButtonRefs = useRef<Partial<Record<ToolId, HTMLButtonElement | null>>>({});
 
-    setRulerActive(true);
-    }
-
-  // Keep the toolbox inside the visible browser viewport.
-  function clampPosition() {
-    const rect = host.getBoundingClientRect();
-
-    const left = Math.max(
-      0,
-      Math.min(rect.left, window.innerWidth - rect.width),
-    );  
-
-    const top = Math.max(
-      0,
-      Math.min(rect.top, window.innerHeight - rect.height),
-    );
-
-    host.style.left = `${left}px`;
-    host.style.top = `${top}px`;
-
-    return { left, top };
-  }
-
-
-async function savePosition(position: Position) {
-  try {
-    await browser.storage.local.set({
-      [STORAGE_KEY]: position,
-    });
-  } catch (error) {
-    console.error('NeuroEase: Could not save position', error);
-  }
-}
-
-async function resetPosition() {
-  const rect = host.getBoundingClientRect();
-
-  const left = Math.max(0, window.innerWidth - rect.width - 24);
-  const top = Math.max(0, window.innerHeight - rect.height - 24);
-
-  host.style.left = `${left}px`;
-  host.style.top = `${top}px`;
-
-  await savePosition({ left, top });
-}
-
-function moveWithKeyboard(event: ReactKeyboardEvent<HTMLDivElement>) {
-  if (event.target !== event.currentTarget) return;
-  const movement = event.shiftKey ? 30 : 10;
-
-  let left = host.offsetLeft;
-  let top = host.offsetTop;
-
-  switch (event.key) {
-    case 'ArrowLeft':
-      left -= movement;
-      break;
-    case 'ArrowRight':
-      left += movement;
-      break;
-    case 'ArrowUp':
-      top -= movement;
-      break;
-    case 'ArrowDown':
-      top += movement;
-      break;
-    default:
-      return;
-  }
-
-  event.preventDefault();
-
-  const maxLeft = Math.max(0, window.innerWidth - host.offsetWidth);
-  const maxTop = Math.max(0, window.innerHeight - host.offsetHeight);
-
-  left = Math.max(0, Math.min(left, maxLeft));
-  top = Math.max(0, Math.min(top, maxTop));
-
-  host.style.left = `${left}px`;
-  host.style.top = `${top}px`;
-
-  void savePosition({ left, top });
-}
-
-
-  // Restore the previously saved position.
+  // Hydrate persisted reading settings, ruler state, pin preference, and auth status.
   useEffect(() => {
-    let active = true;
+    let mounted = true;
 
-    async function restorePosition() {
-      try {
-        const saved = await browser.storage.local.get(STORAGE_KEY);
+    async function hydrate(): Promise<void> {
+      const [storedReading, storedRuler, storedPinned, storedFeatures, authRes] = await Promise.all([
+        getReadingSettings(),
+        getRulerSettings(),
+        getToolbarPinned(),
+        getFeaturePreferences(),
+        getAuthStatus(),
+      ]);
 
-        if (!active) return;
+      if (!mounted) return;
 
-        const position = saved[STORAGE_KEY] as Position | undefined;
+      setReadingEnabled(storedReading.enabled);
+      setReadingPreferences(storedReading.preferences);
+      if (storedReading.enabled) {
+        applyReadingPreferences(storedReading.preferences);
+      }
 
-        if (
-          position &&
-          Number.isFinite(position.left) &&
-          Number.isFinite(position.top)
-        ) {
-          host.style.left = `${position.left}px`;
-          host.style.top = `${position.top}px`;
-        }
+      setFeaturePrefs(storedFeatures);
+      if (storedFeatures.mathAccessibilityEnabled) {
+        applyMathAccessibility();
+      }
 
-        clampPosition();
-      } catch (error) {
-        console.error('NeuroEase: Could not restore position', error);
+      setPdfInfo(detectPdfDocument(document, window.location));
+
+      if (storedRuler.active) {
+        const nextRuler = startReadingRuler(storedRuler, (updated) => {
+          setRulerState(updated);
+          void saveRulerSettings(updated);
+        });
+        setRulerState(nextRuler);
+      } else {
+        setRulerState(storedRuler);
+      }
+
+      setPinned(storedPinned);
+      if (authRes.success) {
+        setAuthStatus(authRes.data);
+      }
+
+      hydratedRef.current = true;
+    }
+
+    void hydrate();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Persist and live-apply reading preferences whenever they change.
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+
+    if (readingEnabled) {
+      applyReadingPreferences(readingPreferences);
+    } else {
+      resetReadingPreferences();
+    }
+
+    if (prefsSaveTimerRef.current) {
+      clearTimeout(prefsSaveTimerRef.current);
+    }
+
+    prefsSaveTimerRef.current = setTimeout(() => {
+      void saveReadingSettings({
+        enabled: readingEnabled,
+        preferences: readingPreferences,
+      });
+    }, 250);
+
+    return () => {
+      if (prefsSaveTimerRef.current) {
+        clearTimeout(prefsSaveTimerRef.current);
+      }
+    };
+  }, [readingEnabled, readingPreferences]);
+
+  // Track webpage text selections.
+  useEffect(() => {
+    return startSelectionTracking(host, (selection) => {
+      setPageSelection(selection);
+      if (!selection) return;
+
+      if (
+        textActionSelectionIdRef.current &&
+        selection.id !== textActionSelectionIdRef.current
+      ) {
+        // User selected a different passage: clear stale result card and ignore in-flight old requests.
+        latestRequestIdRef.current = null;
+        textActionSelectionIdRef.current = null;
+        setTextActionState(null);
+        setTextActionRect(null);
+      } else if (
+        textActionSelectionIdRef.current &&
+        selection.id === textActionSelectionIdRef.current
+      ) {
+        setTextActionRect((prev) => (prev ? selection.rect : prev));
+      }
+    });
+  }, [host]);
+
+  // Sync auth, API base URL, and toolbar/reading preferences across popup and open tabs.
+  useEffect(() => {
+    function handleStorageChange(
+      changes: Record<string, { newValue?: unknown }>,
+      areaName: string,
+    ): void {
+      if (areaName !== 'local') return;
+
+      if ('neuroeaseAuthSession' in changes || 'neuroeaseApiBaseUrl' in changes) {
+        void getAuthStatus().then((res) => {
+          if (res.success) {
+            setAuthStatus(res.data);
+          }
+        });
+      }
+
+      if ('neuroeaseToolbarPinned' in changes) {
+        setPinned(Boolean(changes.neuroeaseToolbarPinned?.newValue));
+      }
+
+      if ('neuroeaseFeaturePreferences' in changes) {
+        void getFeaturePreferences().then((next) => {
+          setFeaturePrefs(next);
+          if (next.mathAccessibilityEnabled) {
+            applyMathAccessibility();
+          } else {
+            resetMathAccessibility();
+          }
+        });
       }
     }
 
-    void restorePosition();
-
+    browser.storage.onChanged.addListener(handleStorageChange);
     return () => {
-      active = false;
+      browser.storage.onChanged.removeListener(handleStorageChange);
     };
-  }, [host]);
+  }, []);
 
-  // Keep the toolbox visible when it expands or the viewport changes.
+  // Collapse unpinned drawer and expanded rail when clicking outside the extension host.
   useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      clampPosition();
-    });
-
-    const handleResize = () => {
-      clampPosition();
-    };
-
-    window.addEventListener('resize', handleResize);
-
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener('resize', handleResize);
-    };
-  }, [expanded, host]);
-
-  useEffect(() => {
-    return () => {
-        stopReadingRuler();
-    };
-   }, []);
-
-
-   useEffect(() => {
-    return startSelectionTracking(host, (selection) => {
-        setPageSelection(selection);
-    });
-    }, [host]);
-  // Drag the toolbox using its dedicated header.
-  function startDrag(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.button !== 0) return;
-
-    event.preventDefault();
-
-    const rect = host.getBoundingClientRect();
-
-    const offsetX = event.clientX - rect.left;
-    const offsetY = event.clientY - rect.top;
-
-    dragging.current = true;
-
-    function move(pointerEvent: PointerEvent) {
-      if (!dragging.current) return;
-
-      const maxLeft = Math.max(0, window.innerWidth - host.offsetWidth);
-      const maxTop = Math.max(0, window.innerHeight - host.offsetHeight);
-
-      const left = Math.max(
-        0,
-        Math.min(pointerEvent.clientX - offsetX, maxLeft),
-      );
-
-      const top = Math.max(
-        0,
-        Math.min(pointerEvent.clientY - offsetY, maxTop),
-      );
-
-      host.style.left = `${left}px`;
-      host.style.top = `${top}px`;
+    function handleOutsidePointerDown(event: PointerEvent): void {
+      if (pinned) return;
+      if (event.composedPath().includes(host)) return;
+      setRailHovered(false);
+      setRailFocused(false);
+      if (activeTool) {
+        setActiveTool(null);
+      }
     }
 
-    async function stopDrag() {
-        if (!dragging.current) return;
+    document.addEventListener('pointerdown', handleOutsidePointerDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
+    };
+  }, [activeTool, host, pinned]);
 
-        dragging.current = false;
+  // Apply Mathematical Accessibility CSS whenever toggled.
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    if (featurePrefs.mathAccessibilityEnabled) {
+      applyMathAccessibility();
+    } else {
+      resetMathAccessibility();
+    }
+    void saveFeaturePreferences(featurePrefs);
+  }, [featurePrefs]);
 
-        window.removeEventListener('pointermove', move);
-        window.removeEventListener('pointerup', stopDrag);
-        window.removeEventListener('pointercancel', stopDrag);
+  // Re-detect PDF text layer when opening tools (supports dynamically loaded PDF.js viewers).
+  useEffect(() => {
+    if (!activeTool) return;
+    setPdfInfo(detectPdfDocument(document, window.location));
+  }, [activeTool]);
 
-        const position = clampPosition();
-        await savePosition(position);
-        }
+  // Clean up reading engine, math styles, ruler, and speech when unmounting.
+  useEffect(() => {
+    return () => {
+      if (hoverCloseTimerRef.current) clearTimeout(hoverCloseTimerRef.current);
+      if (prefsSaveTimerRef.current) clearTimeout(prefsSaveTimerRef.current);
+      stopReadingRuler();
+      stopSpeech();
+      resetReadingPreferences();
+      resetMathAccessibility();
+    };
+  }, []);
 
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', stopDrag);
-    window.addEventListener('pointercancel', stopDrag);
+  function handleReadingPrefsChange(next: ReadingPreferences): void {
+    setReadingEnabled(true);
+    setReadingPreferences(next);
   }
+
+  function handleResetReading(): void {
+    setReadingEnabled(false);
+    setReadingPreferences(DEFAULT_READING_PREFERENCES);
+    resetReadingPreferences();
+    void saveReadingSettings({
+      enabled: false,
+      preferences: DEFAULT_READING_PREFERENCES,
+    });
+  }
+
+  function handleToggleRuler(): void {
+    if (rulerState.active) {
+      const next = stopReadingRuler();
+      setRulerState(next);
+      void saveRulerSettings(next);
+      return;
+    }
+
+    const next = startReadingRuler(rulerState, (updated) => {
+      setRulerState(updated);
+      void saveRulerSettings(updated);
+    });
+    setRulerState(next);
+    void saveRulerSettings(next);
+  }
+
+  function handleMoveRuler(deltaPx: number): void {
+    const next = moveReadingRuler(deltaPx);
+    setRulerState(next);
+    void saveRulerSettings(next);
+  }
+
+  function handleChangeRulerHeight(height: number): void {
+    const next = setRulerHeight(height);
+    setRulerState(next);
+    void saveRulerSettings(next);
+  }
+
+  function handleChangeRulerOpacity(opacity: number): void {
+    const next = setRulerOpacity(opacity);
+    setRulerState(next);
+    void saveRulerSettings(next);
+  }
+
+  function handleReadAloud(text: string): void {
+    speakText(
+      text,
+      {
+        onStart: () => setSpeechState({ status: 'speaking', text }),
+        onPause: () =>
+          setSpeechState((prev) =>
+            prev.status === 'speaking' ? { ...prev, status: 'paused' } : prev,
+          ),
+        onResume: () =>
+          setSpeechState((prev) =>
+            prev.status === 'paused' ? { ...prev, status: 'speaking' } : prev,
+          ),
+        onEnd: () => setSpeechState({ status: 'idle' }),
+        onError: (message) => setSpeechState({ status: 'error', message }),
+      },
+      speechRate,
+    );
+  }
+
+  function handleSelectionReadAloud(selection: PageSelection): void {
+    if (selection.mathInfo?.isMath) {
+      if (selection.mathInfo.hasAccessibleLabel && selection.mathInfo.accessibleSpeech) {
+        handleReadAloud(selection.mathInfo.accessibleSpeech);
+        return;
+      }
+
+      stopSpeech();
+      setSpeechState({
+        status: 'error',
+        message:
+          'This mathematical expression has no accessible spoken label on the page, so Read Aloud cannot reliably narrate it. Try Explain for a conceptual breakdown.',
+      });
+      return;
+    }
+
+    handleReadAloud(selection.text);
+  }
+
+  function handleToggleSyllables(): void {
+    setFeaturePrefs((prev) => ({
+      ...prev,
+      syllableAssistanceEnabled: !prev.syllableAssistanceEnabled,
+    }));
+  }
+
+  function handleToggleMath(): void {
+    setFeaturePrefs((prev) => ({
+      ...prev,
+      mathAccessibilityEnabled: !prev.mathAccessibilityEnabled,
+    }));
+  }
+
+  async function runAiAction(
+    action: SelectionAiAction,
+    selectedText: string,
+    selectionId: string,
+    rect: DOMRect | null,
+  ): Promise<void> {
+    const requestId = createRequestId(action);
+    latestRequestIdRef.current = requestId;
+    textActionSelectionIdRef.current = rect ? selectionId : null;
+    setTextActionRect(rect);
+
+    setTextActionState({
+      status: 'loading',
+      action,
+      selectedText,
+      requestId,
+    });
+
+    if (action === 'actionmap') {
+      const res = await extractActionMap({
+        selectedText,
+        selectionId,
+        requestId,
+      });
+
+      if (latestRequestIdRef.current !== requestId) return;
+
+      if (!res.success) {
+        setTextActionState({
+          status: 'error',
+          action,
+          selectedText,
+          requestId,
+          message: res.error.message,
+        });
+        return;
+      }
+
+      setActionMapSession({
+        sourceText: selectedText,
+        extraction: res.data,
+        saved: null,
+        createdTasks: [],
+      });
+
+      setTextActionState({
+        status: 'success',
+        action,
+        selectedText,
+        requestId,
+        payload: { action: 'actionmap', data: res.data },
+      });
+      return;
+    }
+
+    const res = await requestUnderstandAction({
+      action,
+      selectedText,
+      selectionId,
+      requestId,
+    });
+
+    if (latestRequestIdRef.current !== requestId) return;
+
+    if (!res.success) {
+      setTextActionState({
+        status: 'error',
+        action,
+        selectedText,
+        requestId,
+        message: res.error.message,
+      });
+      return;
+    }
+
+    if (action === 'explain' && 'explanation' in res.data) {
+      setTextActionState({
+        status: 'success',
+        action,
+        selectedText,
+        requestId,
+        payload: { action: 'explain', data: res.data },
+      });
+      return;
+    }
+
+    if (action === 'vocabulary' && 'words' in res.data) {
+      setTextActionState({
+        status: 'success',
+        action,
+        selectedText,
+        requestId,
+        payload: { action: 'vocabulary', data: res.data },
+      });
+    }
+  }
+
+  function handleSelectionToolbarAction(
+    action: SelectionAiAction,
+    selection: PageSelection,
+  ): void {
+    const textToSubmit =
+      action === 'explain' &&
+      selection.mathInfo?.isMath &&
+      selection.mathInfo.isPureMathSelection &&
+      selection.mathInfo.rawNotation
+        ? selection.mathInfo.rawNotation
+        : selection.text;
+    void runAiAction(action, textToSubmit, selection.id, selection.rect);
+  }
+
+  function handleCloseResultCard(): void {
+    latestRequestIdRef.current = null;
+    textActionSelectionIdRef.current = null;
+    setTextActionState(null);
+    setTextActionRect(null);
+  }
+
+  async function handleSaveToLibrary(input: {
+    itemType: 'explanation' | 'vocabulary';
+    title: string;
+    originalContent: string;
+    processedContent: string;
+  }): Promise<{ ok: boolean; message: string }> {
+    const res = await saveToLibrary(input);
+    if (!res.success) {
+      return { ok: false, message: res.error.message };
+    }
+    return { ok: true, message: 'Saved to your Learning Library.' };
+  }
+
+  function handleOpenActionMapDrawer(
+    extraction: ActionMapExtractionResult,
+    selectedText: string,
+  ): void {
+    setActionMapSession({
+      sourceText: selectedText,
+      extraction,
+      saved: null,
+      createdTasks: [],
+    });
+    setActiveTool('actionmap');
+    handleCloseResultCard();
+  }
+
+  function handleToggleTool(tool: ToolId): void {
+    setActiveTool((current) => (current === tool ? null : tool));
+  }
+
+  function handleTogglePin(): void {
+    setPinned((prev) => {
+      const next = !prev;
+      void saveToolbarPinned(next);
+      return next;
+    });
+  }
+
+  function handleRailPointerEnter(event: React.PointerEvent<HTMLElement>): void {
+    if (event.pointerType !== 'mouse') return;
+    if (hoverCloseTimerRef.current) {
+      clearTimeout(hoverCloseTimerRef.current);
+      hoverCloseTimerRef.current = null;
+    }
+    setRailHovered(true);
+  }
+
+  function handleRailPointerLeave(event: React.PointerEvent<HTMLElement>): void {
+    if (event.pointerType !== 'mouse') return;
+    if (hoverCloseTimerRef.current) clearTimeout(hoverCloseTimerRef.current);
+    hoverCloseTimerRef.current = setTimeout(() => {
+      setRailHovered(false);
+    }, 240);
+  }
+
+  function closeDrawer(restoreFocusTo?: ToolId | null): void {
+    setActiveTool(null);
+    if (restoreFocusTo) {
+      requestAnimationFrame(() => {
+        railButtonRefs.current[restoreFocusTo]?.focus();
+      });
+    }
+  }
+
+  const showLabels = railHovered || railFocused || pinned;
 
   return (
     <>
-      <style>{`
-        .neuroease-root {
-          font-family: Arial, sans-serif;
-          color: #172033;
-        }
+      <style>{TOOLBOX_STYLES}</style>
 
-        .neuroease-launcher {
-          width: 54px;
-          height: 54px;
-          border: 0;
-          border-radius: 50%;
-          background: #5145cd;
-          color: white;
-          font-size: 20px;
-          font-weight: 700;
-          cursor: pointer;
-          box-shadow: 0 5px 20px #0003;
-        }
-
-        .neuroease-panel {
-          width: 280px;
-          margin-bottom: 12px;
-          overflow: hidden;
-          border: 1px solid #dedcfb;
-          border-radius: 18px;
-          background: white;
-          box-shadow: 0 8px 32px #0003;
-        }
-
-        .neuroease-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          padding: 16px;
-          background: #302b72;
-          color: white;
-          font-size: 17px;
-          font-weight: 700;
-          cursor: grab;
-          touch-action: none;
-          user-select: none;
-        }
-
-        .neuroease-header:active {
-          cursor: grabbing;
-        }
-
-        .neuroease-header button {
-          border: 0;
-          background: transparent;
-          color: white;
-          font-size: 22px;
-          cursor: pointer;
-        }
-
-        .neuroease-nav {
-          display: grid;
-          gap: 8px;
-          padding: 14px;
-        }
-
-        .neuroease-nav button {
-          padding: 12px;
-          border: 1px solid #e5e5f2;
-          border-radius: 10px;
-          background: white;
-          color: #25234d;
-          text-align: left;
-          font-size: 14px;
-          cursor: pointer;
-        }
-
-        .neuroease-nav button[aria-current="page"] {
-          border-color: #5145cd;
-          background: #eeecff;
-          color: #4035b4;
-          font-weight: 700;
-        }
-
-        .neuroease-content {
-          min-height: 75px;
-          padding: 0 16px 16px;
-        }
-
-        .neuroease-content h2 {
-          margin: 0 0 6px;
-          font-size: 16px;
-        }
-
-        .neuroease-content p {
-          margin: 0;
-          color: #62677a;
-          font-size: 13px;
-          line-height: 1.5;
-        }
-
-        .neuroease-header:focus-visible {
-            outline: 3px solid #a99fff;
-            outline-offset: 3px;
-        }
-
-        .neuroease-header > div {
-            display: flex;
-            gap: 8px;
-        }
-
-        .neuroease-header button {
-            min-width: 28px;
-            min-height: 28px;
-        }
-
-        .read-controls {
-        display: grid;
-        gap: 14px;
-        }
-
-        .read-controls h2 {
-        margin: 0;
-        }
-
-        .read-description {
-        margin: 0;
-        color: #62677a;
-        font-size: 12px;
-        line-height: 1.5;
-        }
-
-        .read-control {
-        display: grid;
-        gap: 7px;
-        }
-
-        .read-control label {
-        font-size: 13px;
-        font-weight: 600;
-        }
-
-        .read-control input[type="range"] {
-        width: 100%;
-        cursor: pointer;
-        }
-
-        .read-control select {
-        width: 100%;
-        padding: 9px;
-        border: 1px solid #dedcfb;
-        border-radius: 8px;
-        background: white;
-        color: #25234d;
-        }
-
-        .read-actions {
-        display: flex;
-        gap: 8px;
-        }
-
-        .read-actions button {
-        flex: 1;
-        padding: 10px;
-        border: 1px solid #5145cd;
-        border-radius: 9px;
-        background: #5145cd;
-        color: white;
-        cursor: pointer;
-        font-weight: 600;
-        }
-
-        .read-actions button:last-child {
-        background: white;
-        color: #5145cd;
-        }
-      `}</style>
-
-      <div className="neuroease-root">
-        {expanded && (
-          <section
-            className="neuroease-panel"
-            aria-label="NeuroEase toolbox"
-          >
-            <header
-                className="neuroease-header"
-                onPointerDown={startDrag}
-                onKeyDown={moveWithKeyboard}
-                tabIndex={0}
-                aria-label="Toolbox movement controls. Use arrow keys to move."
-            >
-              <span>NeuroEase · Drag here</span>
-
-                <div>
-                <button
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={() => void resetPosition()}
-                    aria-label="Reset toolbox position"
-                    title="Reset position"
-                >
-                    ↺
-                </button>
-
-                <button
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={() => setExpanded(false)}
-                    aria-label="Collapse toolbox"
-                >
-                    −
-                </button>
-                </div>
-            </header>
-
-            <nav className="neuroease-nav" aria-label="Toolbox navigation">
-              {destinations.map((destination) => (
-                <button
-                  key={destination}
-                  aria-current={
-                    active === destination ? 'page' : undefined
-                  }
-                  onClick={() => setActive(destination)}
-                >
-                  {destination}
-                </button>
-              ))}
-            </nav>
-
-            <main className="neuroease-content">
-            {active === 'Read' ? (
-                <Read
-                    preferences={readingPreferences}
-                    onChange={setReadingPreferences}
-                    onApply={handleApplyReadingPreferences}
-                    onReset={handleResetReadingPreferences}
-                    rulerActive={rulerActive}
-                    onToggleRuler={handleToggleReadingRuler}
-                />
-            ) : (
-                <>
-                <h2>{active}</h2>
-
-                <p>
-                    {active === 'Home'
-                    ? 'Welcome to NeuroEase. Your reading companion.'
-                    : `${active} tools will be available here.`}
-                </p>
-                </>
-            )}
-            </main>
-          </section>
-        )}
-
-        <button
-          className="neuroease-launcher"
-          onClick={() => setExpanded((previous) => !previous)}
-          aria-label={expanded ? 'Collapse toolbox' : 'Open NeuroEase'}
-          aria-expanded={expanded}
+      <div className="ne-root">
+        {/* Docked Right-Edge Vertical Side Toolbar */}
+        <aside
+          className="ne-dock"
+          aria-label="NeuroEase accessibility toolbar"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && activeTool) {
+              event.stopPropagation();
+              closeDrawer(activeTool);
+            }
+          }}
         >
-          N
-        </button>
-        {pageSelection && (
-        <SelectionToolbar
+          <nav
+            className={`ne-rail ${showLabels ? 'is-labels-open' : ''}`}
+            aria-label="NeuroEase tools"
+            onPointerEnter={handleRailPointerEnter}
+            onPointerLeave={handleRailPointerLeave}
+            onFocus={() => setRailFocused(true)}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                setRailFocused(false);
+              }
+            }}
+          >
+            <div>
+              <div className="ne-rail-brand">
+                <span className="ne-rail-brand-left">
+                  <span className="ne-rail-brand-mark" aria-hidden="true">
+                    <LogoIcon width={24} height={24} />
+                  </span>
+                  <span className="ne-rail-brand-text">NeuroEase</span>
+                </span>
+                <button
+                  type="button"
+                  className={`ne-icon-btn ne-rail-pin-btn ${pinned ? 'is-pinned' : ''}`}
+                  onClick={handleTogglePin}
+                  aria-pressed={pinned}
+                  aria-label={pinned ? 'Unpin toolbar' : 'Pin toolbar open'}
+                  title={pinned ? 'Pinned open (click to unpin)' : 'Pin toolbar open'}
+                >
+                  <PinIcon width={13} height={13} />
+                </button>
+              </div>
+
+              <div className="ne-rail-group" role="group" aria-label="Primary tools">
+                {PRIMARY_TOOLS.map(({ id, label, title, Icon }) => {
+                  const isActive = activeTool === id;
+                  const hasActiveFeature =
+                    (id === 'read' &&
+                      (readingEnabled || featurePrefs.mathAccessibilityEnabled)) ||
+                    (id === 'ruler' && rulerState.active) ||
+                    (id === 'speech' &&
+                      (speechState.status === 'speaking' || speechState.status === 'paused'));
+
+                  return (
+                    <button
+                      key={id}
+                      ref={(el) => {
+                        railButtonRefs.current[id] = el;
+                      }}
+                      type="button"
+                      className={`ne-rail-btn ${isActive ? 'is-active' : ''}`}
+                      aria-label={title}
+                      aria-expanded={isActive}
+                      title={title}
+                      onClick={() => handleToggleTool(id)}
+                    >
+                      <Icon />
+                      {hasActiveFeature && <span className="ne-active-dot" aria-hidden="true" />}
+                      <span className="ne-rail-label">{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="ne-rail-divider" role="separator" />
+
+              <div className="ne-rail-group" role="group" aria-label="Secondary tools">
+                {SECONDARY_TOOLS.map(({ id, label, title, Icon }) => {
+                  const isActive = activeTool === id;
+                  return (
+                    <button
+                      key={id}
+                      ref={(el) => {
+                        railButtonRefs.current[id] = el;
+                      }}
+                      type="button"
+                      className={`ne-rail-btn ${isActive ? 'is-active' : ''}`}
+                      aria-label={title}
+                      aria-expanded={isActive}
+                      title={title}
+                      onClick={() => handleToggleTool(id)}
+                    >
+                      <Icon />
+                      <span className="ne-rail-label">{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </nav>
+
+          {activeTool && (
+            <section
+              className="ne-drawer"
+              role="region"
+              aria-label={TOOL_TITLES[activeTool]}
+            >
+              <header className="ne-drawer-header">
+                <span className="ne-drawer-header-title">{TOOL_TITLES[activeTool]}</span>
+                <div className="ne-drawer-header-actions">
+                  <button
+                    type="button"
+                    className={`ne-icon-btn ${pinned ? 'is-pinned' : ''}`}
+                    onClick={handleTogglePin}
+                    aria-pressed={pinned}
+                    aria-label={pinned ? 'Unpin toolbar drawer' : 'Pin toolbar drawer open'}
+                    title={pinned ? 'Pinned open (click to unpin)' : 'Pin open'}
+                  >
+                    <PinIcon />
+                  </button>
+                  <button
+                    type="button"
+                    className="ne-icon-btn"
+                    onClick={() => closeDrawer(activeTool)}
+                    aria-label="Collapse panel"
+                    title="Collapse"
+                  >
+                    <ChevronRightIcon />
+                  </button>
+                </div>
+              </header>
+
+              <div className="ne-drawer-body">
+                {activeTool === 'read' && (
+                  <Read
+                    enabled={readingEnabled}
+                    preferences={readingPreferences}
+                    mathEnabled={featurePrefs.mathAccessibilityEnabled}
+                    pdfInfo={pdfInfo}
+                    onChange={handleReadingPrefsChange}
+                    onToggleEnabled={() => setReadingEnabled((prev) => !prev)}
+                    onToggleMath={handleToggleMath}
+                    onReset={handleResetReading}
+                  />
+                )}
+
+                {activeTool === 'ruler' && (
+                  <RulerPanel
+                    state={rulerState}
+                    onToggle={handleToggleRuler}
+                    onMove={handleMoveRuler}
+                    onChangeHeight={handleChangeRulerHeight}
+                    onChangeOpacity={handleChangeRulerOpacity}
+                  />
+                )}
+
+                {activeTool === 'speech' && (
+                  <SpeechPanel
+                    state={speechState}
+                    rate={speechRate}
+                    currentSelectionText={pageSelection?.text ?? null}
+                    pdfInfo={pdfInfo}
+                    onExtractVisiblePdfText={() => extractTextFromPdfLayers(document)}
+                    onReadText={handleReadAloud}
+                    onPause={pauseSpeech}
+                    onResume={resumeSpeech}
+                    onStop={() => {
+                      stopSpeech();
+                      setSpeechState({ status: 'idle' });
+                    }}
+                    onDismissError={() => setSpeechState({ status: 'idle' })}
+                    onChangeRate={(rate) => {
+                      setSpeechRate(rate);
+                      setSpeechRateInEngine(rate);
+                    }}
+                  />
+                )}
+
+                {(activeTool === 'explain' || activeTool === 'vocabulary') && (
+                  <UnderstandPanel
+                    mode={activeTool}
+                    currentSelectionText={pageSelection?.text ?? null}
+                    lastResult={textActionState}
+                    authenticated={authStatus.authenticated}
+                    syllableEnabled={featurePrefs.syllableAssistanceEnabled}
+                    pdfInfo={pdfInfo}
+                    onToggleSyllables={handleToggleSyllables}
+                    onExtractVisiblePdfText={() => extractTextFromPdfLayers(document)}
+                    onRunAction={(mode, text) => {
+                      void runAiAction(
+                        mode,
+                        text,
+                        pageSelection?.id ?? createRequestId('manual'),
+                        null,
+                      );
+                    }}
+                    onReadAloud={handleReadAloud}
+                    onSaveToLibrary={handleSaveToLibrary}
+                  />
+                )}
+
+                {activeTool === 'actionmap' && (
+                  <ActionMapPanel
+                    authenticated={authStatus.authenticated}
+                    currentSelectionText={pageSelection?.text ?? null}
+                    session={actionMapSession}
+                    onUpdateSession={setActionMapSession}
+                    onOpenSettings={() => setActiveTool('settings')}
+                  />
+                )}
+
+                {activeTool === 'library' && (
+                  <LibraryPanel
+                    authenticated={authStatus.authenticated}
+                    onOpenSettings={() => setActiveTool('settings')}
+                  />
+                )}
+
+                {activeTool === 'settings' && (
+                  <SettingsPanel
+                    authStatus={authStatus}
+                    onAuthChange={setAuthStatus}
+                  />
+                )}
+              </div>
+            </section>
+          )}
+        </aside>
+
+        {/* Contextual Selection Toolbar (hidden while floating result card is open to avoid overlap) */}
+        {pageSelection && !(textActionState && textActionRect) && (
+          <SelectionToolbar
             selection={pageSelection}
-            onAction={handleSelectionAction}
-        />
+            onAction={handleSelectionToolbarAction}
+            onReadAloud={handleSelectionReadAloud}
+            onDismiss={() => setPageSelection(null)}
+          />
         )}
+
+        {/* Contextual AI Result Card */}
+        {textActionState && textActionRect && (
+          <TextActionResult
+            state={textActionState}
+            rect={textActionRect}
+            authenticated={authStatus.authenticated}
+            syllableEnabled={featurePrefs.syllableAssistanceEnabled}
+            onToggleSyllables={handleToggleSyllables}
+            onClose={handleCloseResultCard}
+            onRetry={() => {
+              if (!textActionState) return;
+              void runAiAction(
+                textActionState.action,
+                textActionState.selectedText,
+                pageSelection?.id ?? createRequestId('retry'),
+                textActionRect,
+              );
+            }}
+            onReadAloud={handleReadAloud}
+            onSaveToLibrary={handleSaveToLibrary}
+            onOpenActionMapDrawer={handleOpenActionMapDrawer}
+          />
+        )}
+
+        {/* Compact Floating Speech Player */}
+        <SpeechPlayer
+          state={speechState}
+          rate={speechRate}
+          onPause={pauseSpeech}
+          onResume={resumeSpeech}
+          onStop={() => {
+            stopSpeech();
+            setSpeechState({ status: 'idle' });
+          }}
+          onDismissError={() => setSpeechState({ status: 'idle' })}
+          onChangeRate={(rate) => {
+            setSpeechRate(rate);
+            setSpeechRateInEngine(rate);
+          }}
+        />
       </div>
     </>
   );

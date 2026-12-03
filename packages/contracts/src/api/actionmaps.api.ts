@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  ActionMapExtractionResultSchema,
   ActionMapSchema,
   ActionMapStatusSchema,
   ActionMapWithRequirementsSchema,
@@ -9,16 +10,45 @@ import { SafeUrlSchema, UuidSchema } from "../common/primitives";
 import { createApiResponseSchema } from "../common/response";
 import { TaskSchema } from "./tasks.api";
 
-export const CreateActionMapRequestSchema = z.object({
-  instructionsText: z
-    .string()
-    .trim()
-    .min(10, "Assignment instructions must be at least 10 characters")
-    .max(20000, "Assignment instructions exceed 20,000 characters"),
-  title: z.string().trim().min(1).max(200).optional(),
-  sourceUrl: SafeUrlSchema.nullable().optional(),
-  courseId: UuidSchema.nullable().optional(),
+export const ActionMapSourceSchema = z.object({
+  title: z.string().trim().max(200).optional(),
+  url: SafeUrlSchema.nullable().optional(),
 });
+
+/**
+ * Accepts either `selectedText` + `source` (Developer A extension handoff)
+ * or `instructionsText` + `title`/`sourceUrl`.
+ */
+export const CreateActionMapRequestSchema = z
+  .object({
+    selectedText: z
+      .string()
+      .trim()
+      .min(10, "Assignment instructions must be at least 10 characters")
+      .max(20000, "Assignment instructions exceed 20,000 characters")
+      .optional(),
+    instructionsText: z
+      .string()
+      .trim()
+      .min(10, "Assignment instructions must be at least 10 characters")
+      .max(20000, "Assignment instructions exceed 20,000 characters")
+      .optional(),
+    title: z.string().trim().min(1).max(200).optional(),
+    sourceUrl: SafeUrlSchema.nullable().optional(),
+    source: ActionMapSourceSchema.optional(),
+    courseId: UuidSchema.nullable().optional(),
+  })
+  .refine((data) => Boolean(data.selectedText || data.instructionsText), {
+    message: "selectedText or instructionsText is required",
+    path: ["selectedText"],
+  })
+  .transform((data) => ({
+    instructionsText: (data.selectedText ?? data.instructionsText)!,
+    title: data.title ?? data.source?.title,
+    sourceUrl: data.sourceUrl ?? data.source?.url ?? null,
+    courseId: data.courseId ?? null,
+  }));
+
 export type CreateActionMapRequest = z.infer<typeof CreateActionMapRequestSchema>;
 
 export const UpdateActionMapRequestSchema = z
@@ -54,6 +84,9 @@ export const ReviewActionMapDataSchema = z.object({
   createdTasks: z.array(TaskSchema),
 });
 export type ReviewActionMapData = z.infer<typeof ReviewActionMapDataSchema>;
+
+export const ActionMapExtractResponseSchema = createApiResponseSchema(ActionMapExtractionResultSchema);
+export type ActionMapExtractResponse = z.infer<typeof ActionMapExtractResponseSchema>;
 
 export const ActionMapResponseSchema = createApiResponseSchema(ActionMapWithRequirementsSchema);
 export type ActionMapResponse = z.infer<typeof ActionMapResponseSchema>;

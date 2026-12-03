@@ -1,0 +1,115 @@
+{
+  "info": {
+    "name": "NeuroEase Backend API v1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000" },
+    { "key": "token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "GET /api/health",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/health" }
+        },
+        {
+          "name": "GET /api/health/db",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/health/db" }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "POST /api/auth/signup",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/signup",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"student@example.com\",\n  \"password\": \"password123\",\n  \"displayName\": \"Student\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/auth/login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"student@example.com\",\n  \"password\": \"password123\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Understand (AI)",
+      "item": [
+        {
+          "name": "POST /api/v1/understand/explain",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/understand/explain",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"selectedText\": \"Photosynthesis is the process by which plants convert light energy into chemical energy.\",\n  \"context\": { \"sourceTitle\": \"Biology notes\", \"sourceUrl\": \"https://example.com/biology\" }\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/understand/vocabulary",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/understand/vocabulary",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"selectedText\": \"The organism adapts to its environment through natural selection.\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ActionMap (AI + Persistence)",
+      "item": [
+        {
+          "name": "POST /api/v1/action-map/extract (Stateless)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/action-map/extract",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"selectedText\": \"Submit a report of at least 1500 words by 15 December. Include an introduction, three case studies and a conclusion. References are optional.\",\n  \"source\": { \"title\": \"Assignment instructions\", \"url\": \"https://example.com/assignment\" }\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/actionmaps (Save to DB)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": "{{baseUrl}}/api/v1/actionmaps",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"selectedText\": \"Submit a report of at least 1500 words by 15 December. Include three case studies. References are optional.\"\n}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

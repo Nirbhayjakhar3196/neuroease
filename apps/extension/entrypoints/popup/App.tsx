@@ -1,36 +1,144 @@
-import wxtLogo from '/wxt.svg';
-import { useState } from 'react';
-
-import reactLogo from '@/assets/react.svg';
-
+import { useEffect, useState } from 'react';
+import type { AuthStatusPayload } from '../../src/messaging/contracts';
+import { LogoIcon } from '../../src/toolbox/components/Icons';
+import { DEFAULT_API_BASE_URL } from '../../src/services/storageService';
+import {
+  getAuthStatus,
+  loginWithPassword,
+  logout,
+  pingBackend,
+} from '../../src/services/authService';
 import './App.css';
 
 function App() {
-  const [count, setCount] = useState(0);
+  const [auth, setAuth] = useState<AuthStatusPayload>({
+    authenticated: false,
+    user: null,
+    apiBaseUrl: DEFAULT_API_BASE_URL,
+  });
+  const [health, setHealth] = useState<'checking' | 'online' | 'offline'>('checking');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    async function load(): Promise<void> {
+      const [authRes, healthRes] = await Promise.all([getAuthStatus(), pingBackend()]);
+      if (!active) return;
+
+      if (authRes.success) {
+        setAuth(authRes.data);
+      }
+      setHealth(healthRes.success ? 'online' : 'offline');
+    }
+
+    void load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleLogin(event: React.FormEvent): Promise<void> {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    const res = await loginWithPassword(email, password);
+    setBusy(false);
+
+    if (!res.success) {
+      setError(res.error.message);
+      return;
+    }
+
+    setPassword('');
+    setAuth(res.data);
+  }
+
+  async function handleLogout(): Promise<void> {
+    setBusy(true);
+    const res = await logout();
+    setBusy(false);
+    if (res.success) {
+      setAuth(res.data);
+    }
+  }
 
   return (
-    <>
-      <div>
-        <a href="https://wxt.dev" target="_blank">
-          <img src={wxtLogo} className="logo" alt="WXT logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <h1>WXT + React</h1>
-      <div className="card">
-        <button onClick={() => setCount((count) => count + 1)}>
-          count is {count}
-        </button>
-        <p>
-          Edit <code>src/App.tsx</code> and save to test HMR
+    <main className="popup-root">
+      <header className="popup-header">
+        <div className="popup-brand">
+          <LogoIcon width={26} height={26} />
+          <div>
+            <h1>NeuroEase</h1>
+            <p className="popup-sub">Accessible reading &amp; study companion</p>
+          </div>
+        </div>
+        <span className={`status-pill ${health}`}>
+          {health === 'checking'
+            ? 'Checking...'
+            : health === 'online'
+              ? 'Backend online'
+              : 'Backend offline'}
+        </span>
+      </header>
+
+      <section className="popup-card">
+        <p className="popup-tip">
+          Use the <strong>right-edge vertical toolbar</strong> on any webpage to adjust typography, enable the reading ruler, or select text for Explain, Vocabulary, ActionMap, and Read Aloud.
         </p>
-      </div>
-      <p className="read-the-docs">
-        Click on the WXT and React logos to learn more
-      </p>
-    </>
+      </section>
+
+      <section className="popup-card">
+        {auth.authenticated && auth.user ? (
+          <div className="popup-auth-row">
+            <div>
+              <strong>Signed in</strong>
+              <p className="popup-email">{auth.user.email ?? auth.user.id}</p>
+            </div>
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={busy}
+              onClick={() => void handleLogout()}
+            >
+              Sign out
+            </button>
+          </div>
+        ) : (
+          <form className="popup-form" onSubmit={(event) => void handleLogin(event)}>
+            <strong>Sign in (optional)</strong>
+            <p className="popup-sub">
+              Explain, Vocabulary, and ActionMap preview work without login. Sign in to save ActionMaps and Library items.
+            </p>
+            <input
+              type="email"
+              required
+              placeholder="Email"
+              value={email}
+              onChange={(event) => setEmail(event.currentTarget.value)}
+            />
+            <input
+              type="password"
+              required
+              placeholder="Password"
+              value={password}
+              onChange={(event) => setPassword(event.currentTarget.value)}
+            />
+            {error && <p className="popup-error">{error}</p>}
+            <button type="submit" className="btn-primary" disabled={busy}>
+              {busy ? 'Signing in...' : 'Sign in'}
+            </button>
+          </form>
+        )}
+      </section>
+
+      <footer className="popup-footer">
+        <span>API: {auth.apiBaseUrl}</span>
+      </footer>
+    </main>
   );
 }
 

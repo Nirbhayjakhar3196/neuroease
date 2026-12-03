@@ -11,7 +11,7 @@ function getSafeRedirect(searchParams: URLSearchParams): string {
 }
 
 export function LoginPage() {
-  const { signIn } = useAppStore();
+  const { signInWithBackend } = useAppStore();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirectTo = getSafeRedirect(searchParams);
@@ -22,8 +22,9 @@ export function LoginPage() {
   const [email, setEmail] = useState("payal@university.edu");
   const [password, setPassword] = useState("demo-password");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!email.trim() || !password.trim()) {
       setError("Please enter both your email and password.");
@@ -58,6 +59,8 @@ export function LoginPage() {
                 id="login-email"
                 type="email"
                 value={email}
+                placeholder="you@university.edu"
+                autoComplete="email"
                 onChange={(e) => setEmail(e.target.value)}
                 required
               />
@@ -69,13 +72,15 @@ export function LoginPage() {
                 id="login-password"
                 type="password"
                 value={password}
+                placeholder="Enter your password"
+                autoComplete="current-password"
                 onChange={(e) => setPassword(e.target.value)}
                 required
               />
             </div>
 
-            <button type="submit" className="btn" style={{ width: "100%", marginTop: 8 }}>
-              Sign in to workspace ↗
+            <button type="submit" className="btn" disabled={submitting} style={{ width: "100%", marginTop: 8 }}>
+              {submitting ? "Signing in..." : "Sign in to workspace ↗"}
             </button>
           </form>
 
@@ -95,7 +100,7 @@ export function LoginPage() {
 }
 
 export function SignupPage() {
-  const { signIn } = useAppStore();
+  const { signUpWithBackend } = useAppStore();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirectTo = getSafeRedirect(searchParams);
@@ -107,8 +112,9 @@ export function SignupPage() {
   const [email, setEmail] = useState("payal@university.edu");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim() || !email.trim() || password.trim().length < 6) {
       setError("Please add your name, a valid email, and a password of at least 6 characters.");
@@ -125,8 +131,7 @@ export function SignupPage() {
           <div className="eyebrow">GET STARTED</div>
           <h1>Create your workspace</h1>
           <p style={{ color: "var(--muted)" }}>
-            Set up your personal academic workspace. No backend account is needed in this MVP
-            demo.
+            Set up your personal academic workspace and reading preferences.
           </p>
 
           {error && (
@@ -142,6 +147,8 @@ export function SignupPage() {
                 id="signup-name"
                 type="text"
                 value={name}
+                placeholder="Your full name"
+                autoComplete="name"
                 onChange={(e) => setName(e.target.value)}
                 required
               />
@@ -153,6 +160,8 @@ export function SignupPage() {
                 id="signup-email"
                 type="email"
                 value={email}
+                placeholder="you@university.edu"
+                autoComplete="email"
                 onChange={(e) => setEmail(e.target.value)}
                 required
               />
@@ -165,13 +174,14 @@ export function SignupPage() {
                 type="password"
                 value={password}
                 placeholder="At least 6 characters"
+                autoComplete="new-password"
                 onChange={(e) => setPassword(e.target.value)}
                 required
               />
             </div>
 
-            <button type="submit" className="btn" style={{ width: "100%", marginTop: 8 }}>
-              Create workspace ✿
+            <button type="submit" className="btn" disabled={submitting} style={{ width: "100%", marginTop: 8 }}>
+              {submitting ? "Creating workspace..." : "Create workspace ✿"}
             </button>
           </form>
 

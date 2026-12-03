@@ -6,6 +6,7 @@ import { validateBody, validateParams } from "../../middleware/validation.middle
 import {
   createLibraryItemForUser,
   deleteLibraryItemForUser,
+  getLibraryItemByIdForUser,
   listLibraryItemsByUser,
 } from "../../services/database/library.db";
 import { sendSuccess } from "../../utils/response";
@@ -20,6 +21,15 @@ libraryRouter.get("/", async (req, res, next) => {
   try {
     const items = await listLibraryItemsByUser(req.user!.id);
     sendSuccess(req, res, items);
+  } catch (err) {
+    next(err);
+  }
+});
+
+libraryRouter.get("/:id", validateParams(LibraryParamsSchema), async (req, res, next) => {
+  try {
+    const item = await getLibraryItemByIdForUser(req.user!.id, String(req.params.id));
+    sendSuccess(req, res, item);
   } catch (err) {
     next(err);
   }
