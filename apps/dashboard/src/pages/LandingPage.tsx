@@ -118,22 +118,22 @@ export function LandingPage() {
           </div>
 
           <div className="features-grid">
-            <article className="feature-scrap">
+            <article className="feature-scrap info-card-pop">
               <div style={{ fontSize: 30 }}>🧩</div>
               <h3>Browser Extension</h3>
               <p>Select difficult passages or assignment instructions on any study page.</p>
             </article>
-            <article className="feature-scrap">
+            <article className="feature-scrap info-card-pop">
               <div style={{ fontSize: 30 }}>📖</div>
               <h3>Accessibility Profile</h3>
               <p>Save your own typography, spacing, contrast, ruler, and speech settings.</p>
             </article>
-            <article className="feature-scrap">
+            <article className="feature-scrap info-card-pop">
               <div style={{ fontSize: 30 }}>✂️</div>
               <h3>ActionMap</h3>
               <p>Extract requirements, verify them against source quotes, and plan tasks.</p>
             </article>
-            <article className="feature-scrap">
+            <article className="feature-scrap info-card-pop">
               <div style={{ fontSize: 30 }}>🧺</div>
               <h3>Learning Library</h3>
               <p>Keep original passages, explanations, and personal study notes together.</p>
@@ -181,7 +181,7 @@ export function LandingPage() {
       {/* Section 6 & 7 — Personalisation & Trust and transparency */}
       <section className="paper-section torn-top" id="about">
         <div className="section-inner two-grid">
-          <div className="panel">
+          <div className="panel info-card-pop">
             <div className="kicker">PERSONALISATION</div>
             <h3>Your reading setup, not a fixed template.</h3>
             <p style={{ color: "var(--muted)" }}>
@@ -194,7 +194,7 @@ export function LandingPage() {
             </Link>
           </div>
 
-          <div className="panel">
+          <div className="panel info-card-pop">
             <div className="kicker">TRUST AND TRANSPARENCY</div>
             <h3>Support without taking the steering wheel.</h3>
             <ul style={{ paddingLeft: 18, margin: "10px 0 0", color: "var(--muted)" }}>

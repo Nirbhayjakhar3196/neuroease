@@ -1,12 +1,32 @@
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { EmptyState } from "../components/StateFeedback";
 import { StatusBadge } from "../components/StatusBadge";
 import { useAppStore } from "../hooks/useAppStore";
 
+function getTimeGreeting(hour: number): { greeting: string; icon: string } {
+  if (hour >= 5 && hour < 12) {
+    return { greeting: "Good morning", icon: "☀" };
+  }
+  if (hour >= 12 && hour < 17) {
+    return { greeting: "Good afternoon", icon: "🌤" };
+  }
+  return { greeting: "Good evening", icon: "🌙" };
+}
+
 export function OverviewPage() {
   const { user, actionMaps, tasks, library, courses, toggleTask } = useAppStore();
   const navigate = useNavigate();
+  const [hour, setHour] = useState(() => new Date().getHours());
 
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setHour(new Date().getHours());
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const { greeting, icon } = getTimeGreeting(hour);
   const activeMaps = actionMaps.filter((m) => m.status !== "archived");
   const nextTasks = tasks.filter((t) => t.status !== "completed").slice(0, 4);
 
@@ -16,7 +36,7 @@ export function OverviewPage() {
         <div>
           <div className="eyebrow">YOUR SPACE TO BEGIN</div>
           <h1>
-            Good morning, {user.name} <span aria-hidden="true">☀</span>
+            {greeting}, {user.name} <span aria-hidden="true">{icon}</span>
           </h1>
           <p>Let&apos;s make the next step feel a little clearer.</p>
         </div>

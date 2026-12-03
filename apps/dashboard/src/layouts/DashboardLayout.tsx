@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   BookOpen,
   Compass,
@@ -6,7 +6,6 @@ import {
   HelpCircle,
   Home,
   Info,
-  Plus,
   Settings,
   SlidersHorizontal,
 } from "lucide-react";
@@ -39,7 +38,6 @@ function getBreadcrumb(pathname: string) {
 export function DashboardLayout() {
   const { user } = useAppStore();
   const location = useLocation();
-  const navigate = useNavigate();
 
   const initial = user.name.charAt(0).toUpperCase() || "P";
 
@@ -103,15 +101,6 @@ export function DashboardLayout() {
           </div>
 
           <div className="app-top-actions">
-            <button
-              type="button"
-              className="btn small"
-              onClick={() => navigate("/app/action-maps/new")}
-            >
-              <Plus size={15} aria-hidden="true" />
-              Create ActionMap
-            </button>
-
             <Link to="/app/settings" className="user-pill" aria-label="Open profile and settings">
               <span className="avatar" aria-hidden="true">
                 {initial}
