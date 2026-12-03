@@ -2,7 +2,7 @@ import { z } from "zod";
 import { SafeUrlSchema } from "../common/primitives";
 import { createApiResponseSchema } from "../common/response";
 
-export const UnderstandActionSchema = z.enum(["explain", "simplify", "vocabulary"]);
+export const UnderstandActionSchema = z.enum(["explain", "vocabulary"]);
 export type UnderstandAction = z.infer<typeof UnderstandActionSchema>;
 
 export const UnderstandContextSchema = z.object({
@@ -53,16 +53,6 @@ export type ExplainData = z.infer<typeof ExplainDataSchema>;
 
 export const ExplainResponseSchema = createApiResponseSchema(ExplainDataSchema);
 export type ExplainResponse = z.infer<typeof ExplainResponseSchema>;
-
-export const SimplifyDataSchema = z.object({
-  simplifiedText: z.string().min(1),
-  originalText: z.string().min(1),
-  insufficientContext: z.boolean().optional(),
-});
-export type SimplifyData = z.infer<typeof SimplifyDataSchema>;
-
-export const SimplifyResponseSchema = createApiResponseSchema(SimplifyDataSchema);
-export type SimplifyResponse = z.infer<typeof SimplifyResponseSchema>;
 
 export const VocabularyWordSchema = z.object({
   word: z.string().min(1),

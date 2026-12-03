@@ -1,7 +1,6 @@
 import {
   VocabularyWordSchema,
   type ExplainData,
-  type SimplifyData,
   type UnderstandContext,
   type VocabularyData,
 } from "@neuroease/contracts";
@@ -11,11 +10,6 @@ import { generateStructuredJson } from "../../services/ai/gemini.service";
 const GeminiExplainOutputSchema = z.object({
   explanation: z.string().trim().min(1),
   keyPoints: z.array(z.string().trim().min(1)).max(5).default([]),
-  insufficientContext: z.boolean().default(false),
-});
-
-const GeminiSimplifyOutputSchema = z.object({
-  simplifiedText: z.string().trim().min(1),
   insufficientContext: z.boolean().default(false),
 });
 
@@ -36,16 +30,6 @@ Rules you MUST follow:
    - Explicitly mention in the explanation what information is missing from the selected text.
 6. Keep the explanation concise—avoid unnecessary filler or verbosity.
 7. Return ONLY valid JSON matching: { "explanation": string, "keyPoints": string[], "insufficientContext": boolean }.`;
-
-const SIMPLIFY_SYSTEM_PROMPT = `You are NeuroEase, an accessible reading assistant rewriting difficult academic text into easier language for students with dyslexia.
-
-Rules you MUST follow:
-1. Rewrite the supplied text using simpler everyday words and shorter, clearer sentences.
-2. Unlike Explain, do NOT add new outside context or extra background—only rewrite what is in the original passage.
-3. Preserve ALL important facts, relationships, names, dates, numbers, units, technical terms (if essential), and conditions.
-4. NEVER remove important details just to make the text shorter, and NEVER invent missing information.
-5. If the text has unresolved references or is too fragmentary to rewrite clearly, set "insufficientContext": true.
-6. Return ONLY valid JSON matching: { "simplifiedText": string, "insufficientContext": boolean }.`;
 
 const VOCABULARY_SYSTEM_PROMPT = `You are NeuroEase, an accessible vocabulary assistant helping university students understand unfamiliar or technical words in selected text.
 
@@ -86,24 +70,6 @@ export async function explainSelectedText(
   return {
     explanation: aiResult.explanation,
     keyPoints: aiResult.keyPoints ?? [],
-    originalText: selectedText,
-    insufficientContext: aiResult.insufficientContext,
-  };
-}
-
-export async function simplifySelectedText(
-  selectedText: string,
-  context?: UnderstandContext,
-): Promise<SimplifyData> {
-  const aiResult = await generateStructuredJson({
-    systemInstruction: SIMPLIFY_SYSTEM_PROMPT,
-    userPrompt: `${formatContextHeader(context)}Simplify the following selected text:\n"""\n${selectedText}\n"""`,
-    schema: GeminiSimplifyOutputSchema,
-    temperature: 0.15,
-  });
-
-  return {
-    simplifiedText: aiResult.simplifiedText,
     originalText: selectedText,
     insufficientContext: aiResult.insufficientContext,
   };

@@ -3,11 +3,7 @@ import { Router } from "express";
 import { optionalAuth } from "../../middleware/auth.middleware";
 import { validateBody } from "../../middleware/validation.middleware";
 import { sendSuccess } from "../../utils/response";
-import {
-  explainSelectedText,
-  explainVocabularyFromText,
-  simplifySelectedText,
-} from "./understand.service";
+import { explainSelectedText, explainVocabularyFromText } from "./understand.service";
 
 export const understandRouter = Router();
 
@@ -17,16 +13,6 @@ understandRouter.post("/explain", validateBody(UnderstandTextRequestSchema), asy
   try {
     const { selectedText, context } = req.body as UnderstandTextRequest;
     const data = await explainSelectedText(selectedText, context);
-    sendSuccess(req, res, data);
-  } catch (err) {
-    next(err);
-  }
-});
-
-understandRouter.post("/simplify", validateBody(UnderstandTextRequestSchema), async (req, res, next) => {
-  try {
-    const { selectedText, context } = req.body as UnderstandTextRequest;
-    const data = await simplifySelectedText(selectedText, context);
     sendSuccess(req, res, data);
   } catch (err) {
     next(err);
