@@ -1,38 +1,69 @@
-
 import type { ReadingPreferences } from '../../reading/readingEngine';
+import type { PdfDocumentInfo } from '../../services/pdfService';
 
 type ReadProps = {
+  enabled: boolean;
   preferences: ReadingPreferences;
+  mathEnabled: boolean;
+  pdfInfo: PdfDocumentInfo;
   onChange: (preferences: ReadingPreferences) => void;
-  onApply: () => void;
+  onToggleEnabled: () => void;
+  onToggleMath: () => void;
   onReset: () => void;
-  rulerActive: boolean;
-  onToggleRuler: () => void;
 };
 
+const COLOR_PRESETS = [
+  { id: 'default', label: 'Default', backgroundColor: '#FFFFFF', textColor: '#222222' },
+  { id: 'warm', label: 'Warm', backgroundColor: '#F5EEDB', textColor: '#302A20' },
+  { id: 'soft-blue', label: 'Soft Blue', backgroundColor: '#E5F1FA', textColor: '#19334A' },
+  { id: 'dark', label: 'Dark', backgroundColor: '#17212B', textColor: '#FFFFFF' },
+] as const;
+
 export default function Read({
+  enabled,
   preferences,
+  mathEnabled,
+  pdfInfo,
   onChange,
-  onApply,
+  onToggleEnabled,
+  onToggleMath,
   onReset,
-  rulerActive,
-  onToggleRuler,
 }: ReadProps) {
   return (
-    <div className="read-controls">
-      <h2>Reading appearance</h2>
+    <div className="ne-panel-stack">
+      {pdfInfo.kind !== 'not-pdf' && (
+        <div className="ne-pdf-banner" role="note">
+          <strong>PDF Document Detected</strong>
+          <span>{pdfInfo.message}</span>
+        </div>
+      )}
 
-      <p className="read-description">
-        Adjust how text appears on supported webpages.
-      </p>
+      <div className="ne-row-between">
+        <div>
+          <h2 className="ne-panel-title">Reading Preferences</h2>
+          <p className="ne-panel-subtitle">
+            Updates apply live to readable webpage content.
+          </p>
+        </div>
 
-      <div className="read-control">
-        <label htmlFor="read-font-size">
-          Font size: {preferences.fontSize}px
-        </label>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          className={`ne-switch ${enabled ? 'is-on' : ''}`}
+          onClick={onToggleEnabled}
+        >
+          <span>{enabled ? 'On' : 'Off'}</span>
+        </button>
+      </div>
 
+      <div className="ne-control">
+        <div className="ne-control-head">
+          <label htmlFor="ne-font-size">Font size</label>
+          <span className="ne-value-pill">{preferences.fontSize}px</span>
+        </div>
         <input
-          id="read-font-size"
+          id="ne-font-size"
           type="range"
           min="12"
           max="32"
@@ -47,13 +78,13 @@ export default function Read({
         />
       </div>
 
-      <div className="read-control">
-        <label htmlFor="read-line-height">
-          Line spacing: {preferences.lineHeight.toFixed(1)}
-        </label>
-
+      <div className="ne-control">
+        <div className="ne-control-head">
+          <label htmlFor="ne-line-height">Line height</label>
+          <span className="ne-value-pill">{preferences.lineHeight.toFixed(1)}</span>
+        </div>
         <input
-          id="read-line-height"
+          id="ne-line-height"
           type="range"
           min="1"
           max="2.5"
@@ -68,13 +99,13 @@ export default function Read({
         />
       </div>
 
-      <div className="read-control">
-        <label htmlFor="read-letter-spacing">
-          Letter spacing: {preferences.letterSpacing.toFixed(1)}px
-        </label>
-
+      <div className="ne-control">
+        <div className="ne-control-head">
+          <label htmlFor="ne-letter-spacing">Letter spacing</label>
+          <span className="ne-value-pill">{preferences.letterSpacing.toFixed(1)}px</span>
+        </div>
         <input
-          id="read-letter-spacing"
+          id="ne-letter-spacing"
           type="range"
           min="0"
           max="3"
@@ -89,11 +120,11 @@ export default function Read({
         />
       </div>
 
-      <div className="read-control">
-        <label htmlFor="read-font-family">Font family</label>
-
+      <div className="ne-control">
+        <label htmlFor="ne-font-family">Font family</label>
         <select
-          id="read-font-family"
+          id="ne-font-family"
+          className="ne-select"
           value={preferences.fontFamily}
           onChange={(event) =>
             onChange({
@@ -105,165 +136,125 @@ export default function Read({
           <option value="Arial, sans-serif">Arial</option>
           <option value="Georgia, serif">Georgia</option>
           <option value="Verdana, sans-serif">Verdana</option>
-          <option value="Trebuchet MS, sans-serif">
-            Trebuchet MS
-          </option>
-          <option value="system-ui, sans-serif">System default</option>
+          <option value="Trebuchet MS, sans-serif">Trebuchet MS</option>
+          <option value="system-ui, sans-serif">System UI</option>
         </select>
       </div>
 
-      <div className="read-color-section">
-        <h2>Color & contrast</h2>
+      <div className="ne-control">
+        <span className="ne-field-label">Colour presets</span>
+        <div className="ne-preset-grid" role="group" aria-label="Colour presets">
+          {COLOR_PRESETS.map((preset) => {
+            const selected =
+              preferences.backgroundColor.toUpperCase() === preset.backgroundColor &&
+              preferences.textColor.toUpperCase() === preset.textColor;
 
-        <p className="read-description">
-          Personalise the background and text colors for your reading comfort.
-        </p>
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                className={`ne-preset-btn ${selected ? 'is-selected' : ''}`}
+                aria-pressed={selected}
+                onClick={() =>
+                  onChange({
+                    ...preferences,
+                    backgroundColor: preset.backgroundColor,
+                    textColor: preset.textColor,
+                  })
+                }
+              >
+                <span
+                  className="ne-swatch"
+                  style={{
+                    backgroundColor: preset.backgroundColor,
+                    color: preset.textColor,
+                  }}
+                  aria-hidden="true"
+                >
+                  Aa
+                </span>
+                <span>{preset.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
-        <div className="read-color-presets">
-          <button
-            type="button"
-            onClick={() =>
-              onChange({
-                ...preferences,
-                backgroundColor: '#FFFFFF',
-                textColor: '#222222',
-              })
-            }
-          >
-            Default
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              onChange({
-                ...preferences,
-                backgroundColor: '#F5EEDB',
-                textColor: '#302A20',
-              })
-            }
-          >
-            Warm
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              onChange({
-                ...preferences,
-                backgroundColor: '#E5F1FA',
-                textColor: '#19334A',
-              })
-            }
-          >
-            Soft blue
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              onChange({
-                ...preferences,
-                backgroundColor: '#17212B',
-                textColor: '#FFFFFF',
-              })
-            }
-          >
-            Dark
-          </button>
+      <div className="ne-color-pickers">
+        <div className="ne-color-field">
+          <label htmlFor="ne-bg-color">Background</label>
+          <div className="ne-color-input-wrap">
+            <input
+              id="ne-bg-color"
+              type="color"
+              value={preferences.backgroundColor}
+              onChange={(event) =>
+                onChange({
+                  ...preferences,
+                  backgroundColor: event.currentTarget.value,
+                })
+              }
+            />
+            <code>{preferences.backgroundColor.toUpperCase()}</code>
+          </div>
         </div>
 
-        <div className="read-control">
-          <label htmlFor="read-background-color">
-            Background color
-          </label>
-          <input
-            id="read-background-color"
-            type="color"
-            value={preferences.backgroundColor}
-            onChange={(event) =>
-              onChange({
-                ...preferences,
-                backgroundColor: event.currentTarget.value,
-              })
-            }
-          />
+        <div className="ne-color-field">
+          <label htmlFor="ne-text-color">Text</label>
+          <div className="ne-color-input-wrap">
+            <input
+              id="ne-text-color"
+              type="color"
+              value={preferences.textColor}
+              onChange={(event) =>
+                onChange({
+                  ...preferences,
+                  textColor: event.currentTarget.value,
+                })
+              }
+            />
+            <code>{preferences.textColor.toUpperCase()}</code>
+          </div>
         </div>
+      </div>
 
-        <div className="read-control">
-          <label htmlFor="read-text-color">
-            Text color
-          </label>
-          <input
-            id="read-text-color"
-            type="color"
-            value={preferences.textColor}
-            onChange={(event) =>
-              onChange({
-                ...preferences,
-                textColor: event.currentTarget.value,
-              })
-            }
-          />
+      <div
+        className="ne-read-preview"
+        style={{
+          backgroundColor: preferences.backgroundColor,
+          color: preferences.textColor,
+          fontFamily: preferences.fontFamily,
+          fontSize: `${Math.min(20, preferences.fontSize)}px`,
+          lineHeight: preferences.lineHeight,
+          letterSpacing: `${preferences.letterSpacing}px`,
+        }}
+      >
+        <strong>Preview</strong>
+        <p>Clear typography and balanced contrast help keep your place while reading.</p>
+      </div>
+
+      <div className="ne-toggle-row">
+        <div className="ne-toggle-copy">
+          <strong>Mathematical Accessibility</strong>
+          <span>
+            Improves operator spacing, fraction clarity, superscripts/subscripts, and digit distinction without changing values.
+          </span>
         </div>
-
-        <div
-          className="read-color-preview"
-          style={{
-            backgroundColor: preferences.backgroundColor,
-            color: preferences.textColor,
-          }}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={mathEnabled}
+          aria-label="Mathematical Accessibility"
+          className={`ne-switch ${mathEnabled ? 'is-on' : ''}`}
+          onClick={onToggleMath}
         >
-          <strong>Reading preview</strong>
-          <p>
-            NeuroEase helps make digital reading more comfortable
-            through personalised reading preferences.
-          </p>
-        </div>
-      </div>
-
-      <div className="read-ruler">
-        <h2>Reading focus</h2>
-
-        <p className="read-description">
-          Highlight one line at a time to help maintain your place while reading.
-        </p>
-
-        <div className="read-actions">
-          <button
-            type="button"
-            onClick={onToggleRuler}
-            aria-pressed={rulerActive}
-          >
-            {rulerActive ? 'Disable ruler' : 'Enable ruler'}
-          </button>
-        </div>
-
-        {rulerActive && (
-          <p className="read-description" role="status">
-            Ruler is active. Move your mouse or use Alt + Arrow Up/Down.
-            Press Escape to disable it.
-          </p>
-        )}
-      </div>
-
-      <div className="read-actions">
-        <button type="button" onClick={onApply}>
-          Apply
-        </button>
-
-        <button type="button" onClick={onReset}>
-          Reset
+          <span>{mathEnabled ? 'On' : 'Off'}</span>
         </button>
       </div>
 
-      <div className="read-actions">
-        <button type="button" onClick={onApply}>
-          Apply
-        </button>
-
-        <button type="button" onClick={onReset}>
-          Reset
+      <div className="ne-footer-actions">
+        <button type="button" className="ne-btn ne-btn-secondary" onClick={onReset}>
+          Reset page styles
         </button>
       </div>
     </div>
