@@ -1,40 +1,64 @@
+import type { ExplainData, VocabularyData } from '@neuroease/contracts';
+import type { ExtensionResult, UnderstandResultPayload } from '../messaging/contracts';
+import {
+  createRequestId,
+  getSafePageContext,
+  sendExtensionMessage,
+} from '../messaging/extensionClient';
 
-export type ExplainResponse = {
-  explanation: string;
-};
+const MAX_UNDERSTAND_CHARS = 8000;
 
-export async function explainText(
-  text: string,
-): Promise<ExplainResponse> {
-  if (!text.trim()) {
-    throw new Error('Please select some text to explain.');
+export async function requestUnderstandAction(options: {
+  action: 'explain' | 'vocabulary';
+  selectedText: string;
+  selectionId: string;
+  requestId?: string;
+}): Promise<ExtensionResult<ExplainData | VocabularyData>> {
+  const requestId = options.requestId ?? createRequestId('und');
+  const trimmed = options.selectedText.trim();
+
+  if (!trimmed) {
+    return {
+      success: false,
+      requestId,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Please select some text first.',
+      },
+    };
   }
 
-  // Simulate network latency while the backend is being developed.
-  await new Promise((resolve) => setTimeout(resolve, 1200));
-
-  return {
-    explanation:
-      'This passage describes how plants use energy from sunlight to produce the food they need to grow. During this process, they also release oxygen.',
-  };
-}
-
-export type SimplifyResponse = {
-  simplifiedText: string;
-};
-
-export async function simplifyText(
-  text: string,
-): Promise<SimplifyResponse> {
-  if (!text.trim()) {
-    throw new Error('Please select some text to simplify.');
+  if (trimmed.length > MAX_UNDERSTAND_CHARS) {
+    return {
+      success: false,
+      requestId,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: `Selected text is ${trimmed.length.toLocaleString()} characters. Please select ${MAX_UNDERSTAND_CHARS.toLocaleString()} characters or fewer.`,
+      },
+    };
   }
 
-  // Temporary mock response until the AI endpoint is ready.
-  await new Promise((resolve) => setTimeout(resolve, 1200));
+  const context = getSafePageContext();
+
+  const res = await sendExtensionMessage<UnderstandResultPayload>({
+    type: 'UNDERSTAND_TEXT',
+    action: options.action,
+    request: {
+      selectedText: trimmed,
+      ...(context.sourceTitle || context.sourceUrl ? { context } : {}),
+    },
+    requestId,
+    selectionId: options.selectionId,
+  });
+
+  if (!res.success) {
+    return res;
+  }
 
   return {
-    simplifiedText:
-      'This is a simplified placeholder response. The actual AI implementation will rewrite the selected text while preserving its original meaning.',
+    success: true,
+    requestId: res.requestId,
+    data: res.data.data,
   };
 }

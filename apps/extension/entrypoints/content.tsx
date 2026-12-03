@@ -1,4 +1,3 @@
-
 import { createRoot } from 'react-dom/client';
 import App from '../src/toolbox/App';
 
@@ -12,10 +11,12 @@ export default defineContentScript({
 
     const host = document.createElement('div');
     host.id = HOST_ID;
-
+    host.style.all = 'initial';
     host.style.position = 'fixed';
-    host.style.left = `${Math.max(16, window.innerWidth - 78)}px`;
-    host.style.top = `${Math.max(16, window.innerHeight - 78)}px`;
+    host.style.inset = '0';
+    host.style.width = '0';
+    host.style.height = '0';
+    host.style.overflow = 'visible';
     host.style.zIndex = '2147483647';
 
     const shadow = host.attachShadow({ mode: 'open' });
