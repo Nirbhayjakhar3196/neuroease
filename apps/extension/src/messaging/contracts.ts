@@ -4,7 +4,9 @@ import {
   CreateActionMapRequestSchema,
   ReviewActionMapRequestSchema,
   SaveLibraryItemMessageSchema,
+  SyncPreferencesMessageSchema,
   UnderstandTextMessageSchema,
+  type AccessibilityPreferences,
   type ActionMap,
   type ActionMapExtractionResult,
   type ActionMapWithRequirements,
@@ -95,6 +97,11 @@ export const PingBackendMessageSchema = z.object({
   requestId: z.string().min(1),
 });
 
+export const FetchPreferencesMessageSchema = z.object({
+  type: z.literal('FETCH_PREFERENCES'),
+  requestId: z.string().min(1),
+});
+
 export const RuntimeRequestSchema = z.discriminatedUnion('type', [
   UnderstandTextMessageSchema,
   ExtractActionMapMessageSchema,
@@ -105,6 +112,8 @@ export const RuntimeRequestSchema = z.discriminatedUnion('type', [
   SaveLibraryItemMessageSchema,
   ListLibraryItemsMessageSchema,
   DeleteLibraryItemMessageSchema,
+  SyncPreferencesMessageSchema,
+  FetchPreferencesMessageSchema,
   AuthLoginMessageSchema,
   AuthSignupMessageSchema,
   AuthLogoutMessageSchema,
@@ -166,3 +175,4 @@ export type ReviewActionMapPayload = ReviewActionMapData;
 export type LibraryItemPayload = LibraryItem;
 export type LibraryItemListPayload = LibraryItem[];
 export type DeleteLibraryItemPayload = { deletedId: string };
+export type AccessibilityPreferencesPayload = AccessibilityPreferences;

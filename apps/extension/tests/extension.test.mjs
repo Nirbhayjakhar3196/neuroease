@@ -223,12 +223,15 @@ let viteServer;
 let contractsMod;
 let apiClientMod;
 let storageMod;
+let prefsSyncMod;
 let explainServiceMod;
 let actionMapServiceMod;
 let extensionClientMod;
 let readingEngineMod;
 let mathMod;
+let selectionManagerMod;
 let pdfMod;
+let pdfReaderMod;
 let syllableMod;
 let readingRulerMod;
 let speechServiceMod;
@@ -259,12 +262,15 @@ before(async () => {
   contractsMod = await viteServer.ssrLoadModule('/src/messaging/contracts.ts');
   apiClientMod = await viteServer.ssrLoadModule('/src/services/apiClient.ts');
   storageMod = await viteServer.ssrLoadModule('/src/services/storageService.ts');
+  prefsSyncMod = await viteServer.ssrLoadModule('/src/services/preferencesSyncService.ts');
   explainServiceMod = await viteServer.ssrLoadModule('/src/services/explainService.ts');
   actionMapServiceMod = await viteServer.ssrLoadModule('/src/services/actionMapService.ts');
   extensionClientMod = await viteServer.ssrLoadModule('/src/messaging/extensionClient.ts');
   readingEngineMod = await viteServer.ssrLoadModule('/src/reading/readingEngine.ts');
   mathMod = await viteServer.ssrLoadModule('/src/reading/mathAccessibility.ts');
+  selectionManagerMod = await viteServer.ssrLoadModule('/src/selection/selectionManager.ts');
   pdfMod = await viteServer.ssrLoadModule('/src/services/pdfService.ts');
+  pdfReaderMod = await viteServer.ssrLoadModule('/src/services/pdfReaderService.ts');
   syllableMod = await viteServer.ssrLoadModule('/src/services/syllableService.ts');
   readingRulerMod = await viteServer.ssrLoadModule('/src/reading/readingRuler.ts');
   speechServiceMod = await viteServer.ssrLoadModule('/src/services/speechService.ts');
@@ -798,6 +804,36 @@ describe('Mathematical accessibility & notation protection', () => {
 });
 
 describe('PDF accessibility detection and feature preferences', () => {
+  it('does not treat selections inside the extension shadow root as webpage selections', () => {
+    const host = new domEnv.MockElement('div');
+    const shadowRoot = { nodeType: 11, host };
+    const anchorNode = {
+      parentNode: null,
+      parentElement: new domEnv.MockElement('span'),
+      getRootNode: () => shadowRoot,
+    };
+    domEnv.mockWindow.getSelection = () => ({
+      anchorNode,
+      focusNode: anchorNode,
+      isCollapsed: false,
+      rangeCount: 1,
+      toString: () => 'Selected PDF passage',
+      getRangeAt: () => ({
+        getBoundingClientRect: () => ({
+          width: 120,
+          height: 18,
+          top: 100,
+          bottom: 118,
+          left: 100,
+          right: 220,
+        }),
+      }),
+    });
+
+    assert.equal(selectionManagerMod.getPageSelection(host), null);
+    delete domEnv.mockWindow.getSelection;
+  });
+
   it('distinguishes web PDF text layers, scanned PDFs, Chrome native PDFs, and normal pages', () => {
     const domLayerDoc = {
       contentType: 'text/html',
@@ -815,7 +851,7 @@ describe('PDF accessibility detection and feature preferences', () => {
       querySelectorAll: () => [],
       querySelector: (sel) => (sel.includes('.pdfViewer') ? {} : null),
     };
-    assert.equal(pdfMod.detectPdfDocument(scannedDoc).kind, 'scanned-or-empty-pdf');
+    assert.equal(pdfMod.detectPdfDocument(scannedDoc).kind, 'viewer-no-text');
 
     const nativePdfDoc = {
       contentType: 'application/pdf',
@@ -824,12 +860,60 @@ describe('PDF accessibility detection and feature preferences', () => {
     };
     assert.equal(pdfMod.detectPdfDocument(nativePdfDoc).kind, 'chrome-native-pdf');
 
+    const embeddedPdfDoc = {
+      contentType: 'text/html',
+      querySelectorAll: (sel) =>
+        sel === 'iframe[src]'
+          ? [{ getAttribute: () => 'https://ncert.nic.in/textbook/pdf/jeff106.pdf' }]
+          : [],
+      querySelector: () => null,
+    };
+    assert.equal(pdfMod.detectPdfDocument(embeddedPdfDoc).kind, 'embedded-pdf');
+
     const normalDoc = {
       contentType: 'text/html',
       querySelectorAll: () => [],
       querySelector: () => null,
     };
     assert.equal(pdfMod.detectPdfDocument(normalDoc).kind, 'not-pdf');
+    assert.equal(
+      pdfMod.detectPdfDocument(normalDoc, {
+        pathname: '/article',
+        href: 'https://example.test/article?next=book.pdf',
+      }).kind,
+      'not-pdf',
+    );
+    assert.equal(
+      pdfMod.detectPdfDocument(normalDoc, {
+        pathname: '/download.pdf',
+        href: 'https://example.test/download.pdf',
+      }).kind,
+      'not-pdf',
+    );
+  });
+
+  it('accepts likely local PDF files by MIME type or extension only', () => {
+    assert.equal(
+      pdfReaderMod.isPdfFileCandidate({
+        name: 'textbook',
+        type: 'application/pdf',
+      }),
+      true,
+    );
+    assert.equal(
+      pdfReaderMod.isPdfFileCandidate({
+        name: 'textbook.PDF',
+        type: '',
+      }),
+      true,
+    );
+    assert.equal(
+      pdfReaderMod.isPdfFileCandidate({
+        name: 'notes.txt',
+        type: 'text/plain',
+      }),
+      false,
+    );
   });
 
   it('persists and restores syllable and math accessibility feature preferences', async () => {
@@ -848,5 +932,57 @@ describe('PDF accessibility detection and feature preferences', () => {
       syllableAssistanceEnabled: false,
       mathAccessibilityEnabled: true,
     });
+  });
+
+  it('maps reading preferences cleanly to/from backend /api/preferences contract and validates sync messages', () => {
+    const payload = prefsSyncMod.toBackendPreferencesUpdate(
+      {
+        fontSize: 20,
+        lineHeight: 1.8,
+        letterSpacing: 1.6,
+        fontFamily: 'Georgia, serif',
+        backgroundColor: '#F5EEDB',
+        textColor: '#302A20',
+      },
+      true,
+    );
+    assert.equal(payload.fontSize, 20);
+    assert.equal(payload.lineHeight, 1.8);
+    assert.equal(payload.letterSpacing, 0.1);
+    assert.equal(payload.contrastPreset, 'cream');
+    assert.equal(payload.rulerEnabled, true);
+
+    const syncMsg = contractsMod.RuntimeRequestSchema.safeParse({
+      type: 'SYNC_PREFERENCES',
+      requestId: 'sync_1',
+      preferences: payload,
+    });
+    assert.equal(syncMsg.success, true);
+
+    const fetchMsg = contractsMod.RuntimeRequestSchema.safeParse({
+      type: 'FETCH_PREFERENCES',
+      requestId: 'fetch_1',
+    });
+    assert.equal(fetchMsg.success, true);
+
+    const restored = prefsSyncMod.fromBackendPreferences({
+      fontFamily: 'Verdana, sans-serif',
+      fontSize: 22,
+      letterSpacing: 0.05,
+      wordSpacing: 0.16,
+      lineHeight: 1.7,
+      textAlignment: 'left',
+      textColour: '#19334A',
+      backgroundColour: '#E5F1FA',
+      contrastPreset: 'pastel_blue',
+      readingWidth: 80,
+      rulerEnabled: false,
+      focusModeEnabled: false,
+    });
+    assert.equal(restored.preferences.fontFamily, 'Verdana, sans-serif');
+    assert.equal(restored.preferences.fontSize, 22);
+    assert.equal(restored.preferences.letterSpacing, 0.8);
+    assert.equal(restored.preferences.backgroundColor, '#E5F1FA');
+    assert.equal(restored.rulerEnabled, false);
   });
 });

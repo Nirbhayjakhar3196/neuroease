@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { browser } from 'wxt/browser';
 import type { AuthStatusPayload } from '../../src/messaging/contracts';
 import { LogoIcon } from '../../src/toolbox/components/Icons';
 import { DEFAULT_API_BASE_URL } from '../../src/services/storageService';
@@ -21,6 +22,22 @@ function App() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [readerError, setReaderError] = useState<string | null>(null);
+
+  async function handleOpenPdfReader(): Promise<void> {
+    setReaderError(null);
+    try {
+      await browser.tabs.create({
+        url: browser.runtime.getURL('/pdf-reader.html'),
+      });
+    } catch (openError) {
+      setReaderError(
+        openError instanceof Error
+          ? openError.message
+          : 'Unable to open the NeuroEase PDF Reader.',
+      );
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -89,6 +106,22 @@ function App() {
         <p className="popup-tip">
           Use the <strong>right-edge vertical toolbar</strong> on any webpage to adjust typography, enable the reading ruler, or select text for Explain, Vocabulary, ActionMap, and Read Aloud.
         </p>
+      </section>
+
+      <section className="popup-card">
+        <strong>Read a PDF locally</strong>
+        <p className="popup-sub">
+          Open the NeuroEase PDF Reader and choose a PDF from your device. Chrome's built-in PDF
+          viewer must be downloaded first.
+        </p>
+        <button
+          type="button"
+          className="btn-primary"
+          onClick={() => void handleOpenPdfReader()}
+        >
+          Open PDF Reader
+        </button>
+        {readerError && <p className="popup-error" role="alert">{readerError}</p>}
       </section>
 
       <section className="popup-card">

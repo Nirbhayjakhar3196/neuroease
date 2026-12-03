@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  AccessibilityPreferencesSchema,
   ActionMapExtractionResultSchema,
   ActionMapSchema,
   ActionMapWithRequirementsSchema,
@@ -172,6 +173,25 @@ async function handleRuntimeRequest(raw: unknown): Promise<ExtensionResult<unkno
         path: `/api/v1/library/items/${msg.id}`,
         method: 'DELETE',
         dataSchema: DeleteLibraryItemDataSchema,
+        requestId: msg.requestId,
+        requiresAuth: true,
+      });
+
+    case 'FETCH_PREFERENCES':
+      return callBackendApi({
+        path: '/api/preferences',
+        method: 'GET',
+        dataSchema: AccessibilityPreferencesSchema,
+        requestId: msg.requestId,
+        requiresAuth: true,
+      });
+
+    case 'SYNC_PREFERENCES':
+      return callBackendApi({
+        path: '/api/preferences',
+        method: 'PUT',
+        body: msg.preferences,
+        dataSchema: AccessibilityPreferencesSchema,
         requestId: msg.requestId,
         requiresAuth: true,
       });

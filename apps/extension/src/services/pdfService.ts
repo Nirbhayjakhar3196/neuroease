@@ -2,7 +2,8 @@ export type PdfSupportKind =
   | 'not-pdf'
   | 'dom-text-layer'
   | 'chrome-native-pdf'
-  | 'scanned-or-empty-pdf';
+  | 'embedded-pdf'
+  | 'viewer-no-text';
 
 export type PdfDocumentInfo = {
   kind: PdfSupportKind;
@@ -27,6 +28,16 @@ export function extractTextFromPdfLayers(doc: Document): string {
   return parts.join('\n\n').trim();
 }
 
+function isPdfUrl(value: string | null): boolean {
+  if (!value) return false;
+  try {
+    return new URL(value, 'https://neuroease.invalid')
+      .pathname.toLowerCase().endsWith('.pdf');
+  } catch {
+    return false;
+  }
+}
+
 export function detectPdfDocument(
   doc: Document,
   loc?: { pathname?: string; href?: string },
@@ -48,47 +59,64 @@ export function detectPdfDocument(
     }
 
     return {
-      kind: 'scanned-or-empty-pdf',
+      kind: 'viewer-no-text',
       hasSelectableText: false,
       extractedCharCount: 0,
       message:
-        'A PDF viewer was detected, but no selectable text layer was found (this may be a scanned or image-only PDF; OCR is not included).',
+        'This PDF viewer has not exposed selectable text. It may still be loading or contain image-based pages. Open a local copy in NeuroEase PDF Reader; OCR is not available.',
+    };
+  }
+
+  const pathname = loc?.pathname ?? '';
+  const href = loc?.href ?? '';
+  const contentType =
+    typeof doc.contentType === 'string' ? doc.contentType.toLowerCase() : '';
+  const isNativePdf =
+    contentType === 'application/pdf' ||
+    (!contentType && isPdfUrl(pathname || href));
+  if (isNativePdf) {
+    return {
+      kind: 'chrome-native-pdf',
+      hasSelectableText: false,
+      extractedCharCount: 0,
+      message:
+        "Chrome's built-in PDF viewer does not expose its document text to NeuroEase. Download the file and open it in NeuroEase PDF Reader to select text locally.",
     };
   }
 
   const hasPdfViewerShell =
     typeof doc.querySelector === 'function' &&
     Boolean(doc.querySelector('#viewer.pdfViewer, .pdfViewer canvas'));
-
   if (hasPdfViewerShell) {
     return {
-      kind: 'scanned-or-empty-pdf',
+      kind: 'viewer-no-text',
       hasSelectableText: false,
       extractedCharCount: 0,
       message:
-        'This PDF viewer has no accessible text layer (scanned/image-only or still loading; OCR is not included).',
+        'This PDF viewer has not exposed selectable text. It may still be loading or contain image-based pages. Open a local copy in NeuroEase PDF Reader; OCR is not available.',
     };
   }
 
-  const isNativePdfEmbed =
-    doc.contentType === 'application/pdf' ||
-    (typeof doc.querySelector === 'function' &&
-      Boolean(
-        doc.querySelector(
-          'embed[type="application/pdf"], object[type="application/pdf"]',
-        ),
-      ));
+  const isPdfFrame =
+    typeof doc.querySelectorAll === 'function' &&
+    Array.from(doc.querySelectorAll('iframe[src]')).some((frame) =>
+      isPdfUrl(frame.getAttribute('src')),
+    );
+  const isPdfEmbed =
+    typeof doc.querySelector === 'function' &&
+    Boolean(
+      doc.querySelector(
+        'embed[type="application/pdf"], object[type="application/pdf"]',
+      ),
+    );
 
-  const pathname = loc?.pathname?.toLowerCase() ?? '';
-  const looksLikePdfUrl = pathname.endsWith('.pdf') && isNativePdfEmbed;
-
-  if (isNativePdfEmbed || looksLikePdfUrl) {
+  if (isPdfFrame || isPdfEmbed) {
     return {
-      kind: 'chrome-native-pdf',
+      kind: 'embedded-pdf',
       hasSelectableText: false,
       extractedCharCount: 0,
       message:
-        "Chrome's built-in PDF viewer isolates PDF text from extensions. Copy text from the PDF (Ctrl+C) and paste it into Read Aloud, Explain, Vocabulary, or ActionMap. The Reading Ruler still works over the PDF.",
+        'A PDF is embedded in this page, but its text is not available here. Open a local copy in NeuroEase PDF Reader to select text.',
     };
   }
 
