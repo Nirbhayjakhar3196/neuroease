@@ -68,6 +68,7 @@ export function ActionMapVisual({
   // Optional focused topic ID: when set, the map shows that single topic's mind-map/roadmap!
   const [focusedMapId, setFocusedMapId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const closeTimerRef = useRef<number | null>(null);
 
   const focusedMap = maps.find((m) => m.id === focusedMapId) ?? null;
@@ -85,6 +86,15 @@ export function ActionMapVisual({
     closeTimerRef.current = window.setTimeout(() => {
       setHoveredId(null);
     }, 180);
+  }
+
+  function toggleLandmarkSelection(id: string) {
+    if (closeTimerRef.current) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setHoveredId(null);
+    setSelectedId((prev) => (prev === id ? null : id));
   }
 
   // Build nodes and mind-map edges either for the full journey or a focused topic's roadmap
@@ -216,7 +226,8 @@ export function ActionMapVisual({
     return { nodes: allNodes, edges: allEdges };
   }, [maps, courses, tasks, focusedMap]);
 
-  const hoveredNode = nodes.find((n) => n.id === hoveredId) ?? null;
+  const activeNodeId = hoveredId ?? selectedId;
+  const activeNode = nodes.find((n) => n.id === activeNodeId) ?? null;
 
   function handleRename(map: ActionMapWithRequirements) {
     const next = window.prompt("Rename this ActionMap:", map.title);
@@ -248,7 +259,7 @@ export function ActionMapVisual({
           {/* Roadmap & Mind-Map Connection Lines */}
           {edges.map((edge, index) => {
             const isHighlighted =
-              hoveredId === edge.from.id || hoveredId === edge.to.id;
+              activeNodeId === edge.from.id || activeNodeId === edge.to.id;
             return (
               <path
                 key={`${edge.from.id}-${edge.to.id}-${index}`}
@@ -271,6 +282,7 @@ export function ActionMapVisual({
               onClick={() => {
                 setFocusedMapId(null);
                 setHoveredId(null);
+                setSelectedId(null);
               }}
             >
               ← All topics map
@@ -283,7 +295,7 @@ export function ActionMapVisual({
           const done = node.tasks.filter((t) => t.status === "completed").length;
           const total = node.tasks.length;
           const isCompleted = total > 0 && done === total;
-          const isActive = hoveredId === node.id;
+          const isActive = activeNodeId === node.id;
 
           return (
             <div
@@ -305,6 +317,8 @@ export function ActionMapVisual({
                     setFocusedMapId(
                       focusedMapId === node.actionmap.id ? null : node.actionmap.id
                     );
+                    setHoveredId(null);
+                    setSelectedId(null);
                   } else {
                     openHover(node.id);
                   }
@@ -324,48 +338,67 @@ export function ActionMapVisual({
           );
         })}
 
-        {/* Enlarged Pop-up Card connected directly on the right side of the hovered topic */}
-        {hoveredNode && (() => {
-          const done = hoveredNode.tasks.filter((t) => t.status === "completed").length;
-          const total = hoveredNode.tasks.length;
+        {/* Enlarged Pop-up Card connected directly on the right side of the active topic */}
+        {activeNode && (() => {
+          const done = activeNode.tasks.filter((t) => t.status === "completed").length;
+          const total = activeNode.tasks.length;
           const pct = total > 0 ? Math.round((done / total) * 100) : 0;
           const isCompleted = total > 0 && done === total;
-          const clampedY = Math.min(Math.max(hoveredNode.y, 34), 66);
+          const clampedY = Math.min(Math.max(activeNode.y, 34), 66);
 
           return (
             <div
               className="map-popup on-right"
               style={{
-                left: `calc(${hoveredNode.x}% + 48px)`,
+                left: `calc(${activeNode.x}% + 48px)`,
                 top: `${clampedY}%`,
               }}
-              onMouseEnter={() => openHover(hoveredNode.id)}
-              onMouseLeave={scheduleCloseHover}
+              onMouseEnter={() => {
+                if (hoveredId !== null) openHover(activeNode.id);
+              }}
+              onMouseLeave={() => {
+                if (hoveredId !== null) scheduleCloseHover();
+              }}
               role="dialog"
-              aria-label={`${hoveredNode.title} details`}
+              aria-label={`${activeNode.title} details`}
             >
               <div className="map-popup-head">
                 <div>
-                  <div className="eyebrow">{hoveredNode.subtitle}</div>
+                  <div className="eyebrow">{activeNode.subtitle}</div>
                   <h4>
-                    {hoveredNode.icon} {hoveredNode.title}
+                    {activeNode.icon} {activeNode.title}
                   </h4>
                 </div>
-                <span className={`status-badge ${isCompleted ? "accepted" : ""}`}>
-                  {isCompleted
-                    ? "✓ Completed"
-                    : total === 0
-                      ? "No tasks yet"
-                      : "○ Not completed"}
-                </span>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span className={`status-badge ${isCompleted ? "accepted" : ""}`}>
+                    {isCompleted
+                      ? "✓ Completed"
+                      : total === 0
+                        ? "No tasks yet"
+                        : "○ Not completed"}
+                  </span>
+                  {selectedId === activeNode.id && (
+                    <button
+                      type="button"
+                      className="btn secondary small"
+                      aria-label={`Close ${activeNode.title} details`}
+                      onClick={() => {
+                        setSelectedId(null);
+                        setHoveredId(null);
+                      }}
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
               </div>
 
-              <p className="map-popup-desc">{hoveredNode.description}</p>
+              <p className="map-popup-desc">{activeNode.description}</p>
 
-              {hoveredNode.connectedNames.length > 0 && (
+              {activeNode.connectedNames.length > 0 && (
                 <div className="map-popup-links">
                   <b>Connected in mind map:</b>{" "}
-                  {hoveredNode.connectedNames.slice(0, 4).join(" · ")}
+                  {activeNode.connectedNames.slice(0, 4).join(" · ")}
                 </div>
               )}
 
@@ -384,21 +417,21 @@ export function ActionMapVisual({
                 <div className="eyebrow" style={{ marginBottom: 10 }}>
                   TO-DO CHECKLIST
                 </div>
-                {hoveredNode.tasks.length === 0 ? (
+                {activeNode.tasks.length === 0 ? (
                   <div style={{ fontSize: 16, color: "var(--muted)", lineHeight: 1.6 }}>
                     No tasks added yet for this topic.
-                    {hoveredNode.actionmap && (
+                    {activeNode.actionmap && (
                       <button
                         type="button"
                         className="btn secondary small"
                         style={{ marginTop: 8, display: "block" }}
                         onClick={() =>
                           addTask(
-                            hoveredNode.actionmap!.id,
-                            hoveredNode.kind === "step"
-                              ? hoveredNode.title
-                              : `Start ${hoveredNode.title}`,
-                            hoveredNode.kind === "step" ? hoveredNode.id : null
+                            activeNode.actionmap!.id,
+                            activeNode.kind === "step"
+                              ? activeNode.title
+                              : `Start ${activeNode.title}`,
+                            activeNode.kind === "step" ? activeNode.id : null
                           )
                         }
                       >
@@ -407,7 +440,7 @@ export function ActionMapVisual({
                     )}
                   </div>
                 ) : (
-                  hoveredNode.tasks.map((task) => {
+                  activeNode.tasks.map((task) => {
                     const checked = task.status === "completed";
                     return (
                       <label key={task.id} className="popup-todo-item">
@@ -423,28 +456,30 @@ export function ActionMapVisual({
                 )}
               </div>
 
-              {hoveredNode.actionmap && (
+              {activeNode.actionmap && (
                 <div className="map-popup-actions">
                   <button
                     type="button"
                     className="btn"
-                    onClick={() => navigate(`/app/action-maps/${hoveredNode.actionmap!.id}`)}
+                    onClick={() => navigate(`/app/action-maps/${activeNode.actionmap!.id}`)}
                   >
                     {isCompleted ? "Review" : "Resume"}
                   </button>
-                  {hoveredNode.kind === "topic" && (
+                  {activeNode.kind === "topic" && (
                     <button
                       type="button"
                       className="btn secondary"
-                      onClick={() =>
+                      onClick={() => {
                         setFocusedMapId(
-                          focusedMapId === hoveredNode.actionmap!.id
+                          focusedMapId === activeNode.actionmap!.id
                             ? null
-                            : hoveredNode.actionmap!.id
-                        )
-                      }
+                            : activeNode.actionmap!.id
+                        );
+                        setHoveredId(null);
+                        setSelectedId(null);
+                      }}
                     >
-                      {focusedMapId === hoveredNode.actionmap!.id
+                      {focusedMapId === activeNode.actionmap!.id
                         ? "All topics"
                         : "Topic roadmap"}
                     </button>
@@ -452,15 +487,15 @@ export function ActionMapVisual({
                   <button
                     type="button"
                     className="btn secondary small"
-                    onClick={() => handleRename(hoveredNode.actionmap!)}
+                    onClick={() => handleRename(activeNode.actionmap!)}
                   >
                     Rename
                   </button>
-                  {hoveredNode.actionmap.status !== "archived" && (
+                  {activeNode.actionmap.status !== "archived" && (
                     <button
                       type="button"
                       className="btn secondary small"
-                      onClick={() => archiveActionMap(hoveredNode.actionmap!.id)}
+                      onClick={() => archiveActionMap(activeNode.actionmap!.id)}
                     >
                       Archive
                     </button>
@@ -491,28 +526,15 @@ export function ActionMapVisual({
             const total = node.tasks.length;
             const pct = total > 0 ? Math.round((done / total) * 100) : 0;
             const isCompleted = total > 0 && done === total;
-            const isActive = hoveredId === node.id;
+            const isActive = activeNodeId === node.id;
 
             return (
               <button
                 key={node.id}
                 type="button"
                 className={`landmark-card ${isActive ? "active" : ""}`}
-                onMouseEnter={() => openHover(node.id)}
-                onMouseLeave={scheduleCloseHover}
-                onClick={() => {
-                  if (node.actionmap) {
-                    if (node.kind === "topic") {
-                      setFocusedMapId(
-                        focusedMapId === node.actionmap.id ? null : node.actionmap.id
-                      );
-                    } else {
-                      navigate(`/app/action-maps/${node.actionmap.id}`);
-                    }
-                  } else {
-                    openHover(node.id);
-                  }
-                }}
+                aria-expanded={selectedId === node.id}
+                onClick={() => toggleLandmarkSelection(node.id)}
               >
                 <span className="landmark-card-icon" aria-hidden="true">
                   {node.icon}
