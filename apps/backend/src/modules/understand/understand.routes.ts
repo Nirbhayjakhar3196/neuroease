@@ -1,13 +1,13 @@
 import { UnderstandTextRequestSchema, type UnderstandTextRequest } from "@neuroease/contracts";
 import { Router } from "express";
-import { optionalAuth } from "../../middleware/auth.middleware";
+import { requireAuth } from "../../middleware/auth.middleware";
 import { validateBody } from "../../middleware/validation.middleware";
 import { sendSuccess } from "../../utils/response";
 import { explainSelectedText, explainVocabularyFromText } from "./understand.service";
 
 export const understandRouter = Router();
 
-understandRouter.use(optionalAuth);
+understandRouter.use(requireAuth);
 
 understandRouter.post("/explain", validateBody(UnderstandTextRequestSchema), async (req, res, next) => {
   try {

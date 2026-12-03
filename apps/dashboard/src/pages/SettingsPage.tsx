@@ -3,13 +3,13 @@ import { useAppStore } from "../hooks/useAppStore";
 import type { ThemeName } from "../services/mockData";
 
 export function SettingsPage() {
-  const { user, signIn, signOut, preferences, updatePreferences, showToast } = useAppStore();
+  const { user, updateDisplayName, signOut, preferences, updatePreferences, showToast } = useAppStore();
   const navigate = useNavigate();
 
   function handleEditProfile() {
     const next = window.prompt("Update your display name:", user.name);
     if (next && next.trim()) {
-      signIn(next.trim(), user.email);
+      updateDisplayName(next.trim());
     }
   }
 

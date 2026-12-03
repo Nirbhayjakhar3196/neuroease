@@ -8,7 +8,7 @@ import {
 } from "@neuroease/contracts";
 import { Router } from "express";
 import { z } from "zod";
-import { optionalAuth, requireAuth } from "../../middleware/auth.middleware";
+import { requireAuth } from "../../middleware/auth.middleware";
 import { validateBody, validateParams } from "../../middleware/validation.middleware";
 import {
   createActionMapWithRequirements,
@@ -29,7 +29,7 @@ export const actionMapExtractRouter = Router();
  */
 actionMapExtractRouter.post(
   "/extract",
-  optionalAuth,
+  requireAuth,
   validateBody(CreateActionMapRequestSchema),
   async (req, res, next) => {
     try {

@@ -1,5 +1,14 @@
+import type { NextFunction, Request, Response } from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../src/middleware/auth.middleware", () => ({
+  requireAuth: (req: Request, _res: Response, next: NextFunction) => {
+    req.user = { id: "11111111-1111-4111-8111-111111111111", email: "student@example.edu" };
+    next();
+  },
+}));
+
 import { createApp } from "../src/app";
 import { verifyExtractionTraceability } from "../src/modules/actionmaps/actionmaps.service";
 import * as geminiService from "../src/services/ai/gemini.service";

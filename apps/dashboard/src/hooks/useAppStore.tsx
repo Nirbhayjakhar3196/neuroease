@@ -25,7 +25,12 @@ import {
   preferencesApi,
   tasksApi,
 } from "../services/api";
-import { getStoredAccessToken, setStoredAccessToken } from "../services/api/client";
+import {
+  ApiClientError,
+  getStoredAccessToken,
+  setOnSessionExpired,
+  setStoredAccessToken,
+} from "../services/api/client";
 
 
 interface StudentProfile {
@@ -37,6 +42,7 @@ interface StudentProfile {
 
 interface AppStoreContextValue {
   user: StudentProfile;
+  updateDisplayName: (name: string) => void;
   authReady: boolean;
   signIn: (name?: string, email?: string) => void;
   signInWithBackend: (email: string, password: string) => Promise<void>;
@@ -160,7 +166,10 @@ function extractRequirementsFromBrief(
 export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const saved = loadSavedState();
 
+  const initialAuthenticated = Boolean(getStoredAccessToken() && saved?.user?.signedIn);
   const [user, setUser] = useState<StudentProfile>(() => {
+    if (initialAuthenticated && saved?.user) {
+      return { ...saved.user, signedIn: true };
     const u = saved?.user;
     if (u && u.signedIn === true && u.explicitlySignedIn === true) {
       return u;
@@ -172,14 +181,17 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       explicitlySignedIn: false,
     };
   });
+  const [courses, setCourses] = useState<Course[]>(initialAuthenticated ? (saved?.courses ?? []) : []);
   const [authReady] = useState(true);
   const [courses, setCourses] = useState<Course[]>(saved?.courses ?? INITIAL_COURSES);
   const [actionMaps, setActionMaps] = useState<ActionMapWithRequirements[]>(
-    saved?.actionMaps ?? INITIAL_ACTIONMAPS
+    initialAuthenticated ? (saved?.actionMaps ?? []) : []
   );
-  const [tasks, setTasks] = useState<Task[]>(saved?.tasks ?? INITIAL_TASKS);
-  const [library, setLibrary] = useState<LibraryItem[]>(saved?.library ?? INITIAL_LIBRARY);
-  const [favouriteIds, setFavouriteIds] = useState<string[]>(saved?.favouriteIds ?? []);
+  const [tasks, setTasks] = useState<Task[]>(initialAuthenticated ? (saved?.tasks ?? []) : []);
+  const [library, setLibrary] = useState<LibraryItem[]>(initialAuthenticated ? (saved?.library ?? []) : []);
+  const [favouriteIds, setFavouriteIds] = useState<string[]>(
+    initialAuthenticated ? (saved?.favouriteIds ?? []) : []
+  );
   const [preferences, setPreferences] = useState<UserPreferences>(() => {
     const merged = { ...DEFAULT_PREFERENCES, ...(saved?.preferences ?? {}) };
     return { ...merged, theme: normaliseTheme(merged.theme) };
@@ -236,6 +248,19 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(timer);
   }, [toastMessage]);
 
+  function clearWorkspaceState() {
+    setCourses([]);
+    setActionMaps([]);
+    setTasks([]);
+    setLibrary([]);
+    setFavouriteIds([]);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
   async function syncFromBackend() {
     if (!getStoredAccessToken()) return;
     try {
@@ -275,15 +300,32 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         rulerEnabled: remotePrefs.rulerEnabled,
         focusModeEnabled: remotePrefs.focusModeEnabled,
       }));
-    } catch {
-      // Keep local workspace state if backend is unreachable
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 401) {
+        setStoredAccessToken(null);
+        clearWorkspaceState();
+        setUser({ name: "", email: "", signedIn: false });
+        showToast("Your session expired. Please sign in again.");
+      }
     }
   }
 
   useEffect(() => {
+    setOnSessionExpired(() => {
+      clearWorkspaceState();
+      setUser({ name: "", email: "", signedIn: false });
+      showToast("Your session expired. Please sign in again.");
+    });
     void syncFromBackend();
+    return () => setOnSessionExpired(null);
   }, []);
 
+  function updateDisplayName(name: string) {
+    if (!user.signedIn) return;
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setUser((prev) => ({ ...prev, name: trimmed }));
+    showToast("Display name updated.");
   function signIn(name = "Payal", email = "payal@university.edu") {
     setUser({
       name: name.trim() || "Payal",
@@ -296,6 +338,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
   async function signInWithBackend(email: string, password: string) {
     const session = await authApi.login(email, password);
+    clearWorkspaceState();
     const displayName = email.split("@")[0] || "Student";
     const formatted = displayName.charAt(0).toUpperCase() + displayName.slice(1);
     setUser({ name: formatted, email: session.user.email ?? email, signedIn: true });
@@ -305,12 +348,17 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
   async function signUpWithBackend(name: string, email: string, password: string) {
     const session = await authApi.signup(email, password, name);
+    clearWorkspaceState();
     setUser({ name: name.trim() || "Student", email: session.user.email ?? email, signedIn: true });
     await syncFromBackend();
     showToast("Account created and workspace synced.");
   }
 
   function signOut() {
+    void authApi.logout();
+    setStoredAccessToken(null);
+    clearWorkspaceState();
+    setUser({ name: "", email: "", signedIn: false });
     setUser((prev) => ({ ...prev, signedIn: false, explicitlySignedIn: false }));
     showToast("Signed out.");
   }
@@ -697,6 +745,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     <AppStoreContext.Provider
       value={{
         user,
+        updateDisplayName,
         authReady,
         signIn,
         signInWithBackend,

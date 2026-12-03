@@ -12,7 +12,7 @@ import type {
   UpdateActionMapRequest,
 } from "@neuroease/contracts";
 import { getSupabaseAdmin } from "../../config/database";
-import { AppError, notFoundError } from "../../utils/errors";
+import { AppError, forbiddenError, notFoundError } from "../../utils/errors";
 import { mapTaskRow } from "./tasks.db";
 
 interface ActionMapRow {
@@ -89,6 +89,18 @@ export async function createActionMapWithRequirements(
   },
 ): Promise<ActionMapWithRequirements> {
   const supabase = getSupabaseAdmin();
+
+  if (params.courseId) {
+    const { data: course } = await supabase
+      .from("courses")
+      .select("id")
+      .eq("id", params.courseId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (!course) {
+      throw forbiddenError("Referenced course does not belong to your account");
+    }
+  }
 
   const { data: actionmapRow, error: amError } = await supabase
     .from("actionmaps")

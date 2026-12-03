@@ -14,7 +14,7 @@ import {
   type ExtensionResult,
   type RuntimeRequest,
 } from '../src/messaging/contracts';
-import { callBackendApi } from '../src/services/apiClient';
+import { callBackendApi, isJwtExpired, refreshExtensionSession } from '../src/services/apiClient';
 import {
   getApiBaseUrl,
   getAuthSession,
@@ -261,12 +261,16 @@ async function handleRuntimeRequest(raw: unknown): Promise<ExtensionResult<unkno
     }
 
     case 'AUTH_STATUS': {
-      const [session, apiBaseUrl] = await Promise.all([getAuthSession(), getApiBaseUrl()]);
+      const apiBaseUrl = await getApiBaseUrl();
+      let session = await getAuthSession();
+      if (session && isJwtExpired(session.accessToken)) {
+        session = await refreshExtensionSession(apiBaseUrl);
+      }
       return {
         success: true,
         requestId: msg.requestId,
         data: {
-          authenticated: Boolean(session),
+          authenticated: Boolean(session?.accessToken),
           user: session?.user ?? null,
           apiBaseUrl,
         },
