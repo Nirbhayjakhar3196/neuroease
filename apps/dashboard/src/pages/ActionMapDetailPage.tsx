@@ -13,6 +13,7 @@ export function ActionMapDetailPage() {
     courses,
     tasks,
     reviewRequirement,
+    acceptAllAndGenerateTasks,
     addTask,
     toggleTask,
     editTask,
@@ -27,6 +28,7 @@ export function ActionMapDetailPage() {
   const [newTaskReqId, setNewTaskReqId] = useState("");
   const [newTaskDue, setNewTaskDue] = useState("");
   const [taskToDelete, setTaskToDelete] = useState<string | null>(null);
+  const [confirmingAll, setConfirmingAll] = useState(false);
 
   if (!map) {
     return (
@@ -105,8 +107,26 @@ export function ActionMapDetailPage() {
       {/* Requirement review */}
       <section className="panel" aria-labelledby="req-review-heading">
         <div className="panel-head">
-          <h2 id="req-review-heading">Requirements to review</h2>
-          <span className="eyebrow">{map.requirements.length} EXTRACTED</span>
+          <div>
+            <h2 id="req-review-heading">Requirements to review</h2>
+            <span className="eyebrow">{map.requirements.length} EXTRACTED</span>
+          </div>
+          <button
+            type="button"
+            className="btn small"
+            disabled={confirmingAll}
+            onClick={async () => {
+              setConfirmingAll(true);
+              try {
+                await acceptAllAndGenerateTasks(map.id);
+                navigate("/app/action-maps");
+              } finally {
+                setConfirmingAll(false);
+              }
+            }}
+          >
+            {confirmingAll ? "Creating tasks..." : "✓ Accept all & create tasks"}
+          </button>
         </div>
 
         {map.requirements.map((req) => {

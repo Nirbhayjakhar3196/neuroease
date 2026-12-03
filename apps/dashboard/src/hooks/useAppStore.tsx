@@ -17,6 +17,15 @@ import {
   INITIAL_TASKS,
   type UserPreferences,
 } from "../services/mockData";
+import {
+  actionMapsApi,
+  authApi,
+  coursesApi,
+  libraryApi,
+  preferencesApi,
+  tasksApi,
+} from "../services/api";
+import { getStoredAccessToken, setStoredAccessToken } from "../services/api/client";
 
 
 interface StudentProfile {
@@ -28,6 +37,8 @@ interface StudentProfile {
 interface AppStoreContextValue {
   user: StudentProfile;
   signIn: (name?: string, email?: string) => void;
+  signInWithBackend: (email: string, password: string) => Promise<void>;
+  signUpWithBackend: (name: string, email: string, password: string) => Promise<void>;
   signOut: () => void;
 
   courses: Course[];
@@ -39,7 +50,8 @@ interface AppStoreContextValue {
     title: string,
     originalText: string,
     courseId?: string | null
-  ) => ActionMapWithRequirements;
+  ) => Promise<ActionMapWithRequirements>;
+  acceptAllAndGenerateTasks: (actionmapId: string) => Promise<void>;
   renameActionMap: (id: string, title: string) => void;
   archiveActionMap: (id: string) => void;
   reviewRequirement: (
@@ -122,17 +134,20 @@ function extractRequirementsFromBrief(
       actionmapId,
       description: sentence.replace(/\.$/, ""),
       sourceQuote: sentence,
-      requirementType: hasRelativeDate ? "deadline" : "deliverable",
+      type: hasRelativeDate ? "deadline" : "deliverable",
+      mandatory: true,
       deadline: null,
       quantity: null,
       unit: null,
       condition: null,
+      dependencies: [],
       ambiguity: hasRelativeDate
         ? {
           isAmbiguous: true,
           reason: "Date wording looks relative; please confirm the exact deadline.",
         }
         : null,
+      confidence: 1,
       reviewStatus: "pending_review",
       createdAt: now,
       updatedAt: now,
@@ -143,13 +158,17 @@ function extractRequirementsFromBrief(
 export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const saved = loadSavedState();
 
-  const [user, setUser] = useState<StudentProfile>(
-    saved?.user ?? {
-      name: "Payal",
-      email: "payal@university.edu",
-      signedIn: true,
+  const [user, setUser] = useState<StudentProfile>(() => {
+    const hasToken = Boolean(getStoredAccessToken());
+    if (saved?.user && hasToken) {
+      return { ...saved.user, signedIn: true };
     }
-  );
+    return {
+      name: "",
+      email: "",
+      signedIn: false,
+    };
+  });
   const [courses, setCourses] = useState<Course[]>(saved?.courses ?? INITIAL_COURSES);
   const [actionMaps, setActionMaps] = useState<ActionMapWithRequirements[]>(
     saved?.actionMaps ?? INITIAL_ACTIONMAPS
@@ -213,20 +232,87 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(timer);
   }, [toastMessage]);
 
+  async function syncFromBackend() {
+    if (!getStoredAccessToken()) return;
+    try {
+      const [remoteCourses, remoteMaps, remoteTasks, remoteLibrary, remotePrefs] =
+        await Promise.all([
+          coursesApi.list(),
+          actionMapsApi.list(),
+          tasksApi.list(),
+          libraryApi.list(),
+          preferencesApi.get(),
+        ]);
+
+      const detailedMaps = await Promise.all(
+        remoteMaps.map((m) => actionMapsApi.getById(m.id)),
+      );
+
+      setCourses(remoteCourses);
+      setActionMaps(detailedMaps);
+      setTasks(remoteTasks);
+      setLibrary(remoteLibrary);
+      setPreferences((prev) => ({
+        ...prev,
+        fontFamily: remotePrefs.fontFamily,
+        fontSize: remotePrefs.fontSize,
+        letterSpacing: remotePrefs.letterSpacing,
+        wordSpacing: remotePrefs.wordSpacing,
+        lineHeight: remotePrefs.lineHeight,
+        textAlignment: remotePrefs.textAlignment,
+        readingWidth:
+          typeof remotePrefs.readingWidth === "number"
+            ? remotePrefs.readingWidth <= 65
+              ? "narrow"
+              : remotePrefs.readingWidth <= 85
+                ? "medium"
+                : "wide"
+            : prev.readingWidth,
+        rulerEnabled: remotePrefs.rulerEnabled,
+        focusModeEnabled: remotePrefs.focusModeEnabled,
+      }));
+    } catch {
+      // Keep local workspace state if backend is unreachable
+    }
+  }
+
+  useEffect(() => {
+    void syncFromBackend();
+  }, []);
+
   function signIn(name = "Payal", email = "payal@university.edu") {
     setUser({ name: name.trim() || "Payal", email, signedIn: true });
     showToast("Signed in to your workspace.");
   }
 
+  async function signInWithBackend(email: string, password: string) {
+    const session = await authApi.login(email, password);
+    const displayName = email.split("@")[0] || "Student";
+    const formatted = displayName.charAt(0).toUpperCase() + displayName.slice(1);
+    setUser({ name: formatted, email: session.user.email ?? email, signedIn: true });
+    await syncFromBackend();
+    showToast("Signed in and synced with backend.");
+  }
+
+  async function signUpWithBackend(name: string, email: string, password: string) {
+    const session = await authApi.signup(email, password, name);
+    setUser({ name: name.trim() || "Student", email: session.user.email ?? email, signedIn: true });
+    await syncFromBackend();
+    showToast("Account created and workspace synced.");
+  }
+
   function signOut() {
+    authApi.logout();
+    setStoredAccessToken(null);
     setUser((prev) => ({ ...prev, signedIn: false }));
     showToast("Signed out.");
   }
 
   function addCourse(title: string, description = "") {
     const now = new Date().toISOString();
+    const tempId = makeId();
     const next: Course = {
-      id: makeId(),
+      id: tempId,
       userId: INITIAL_COURSES[0].userId,
       title: title.trim(),
       description: description.trim() || null,
@@ -235,6 +321,15 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     };
     setCourses((prev) => [next, ...prev]);
     showToast(`Course "${next.title}" added.`);
+
+    if (getStoredAccessToken()) {
+      void coursesApi
+        .create({ title: next.title, description: next.description })
+        .then((saved) => {
+          setCourses((prev) => prev.map((c) => (c.id === tempId ? saved : c)));
+        })
+        .catch(() => showToast("Could not sync course to backend."));
+    }
   }
 
   function renameCourse(id: string, title: string) {
@@ -244,11 +339,22 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     showToast("Course name updated.");
   }
 
-  function createActionMapFromBrief(
+  async function createActionMapFromBrief(
     title: string,
     originalText: string,
     courseId: string | null = null
-  ): ActionMapWithRequirements {
+  ): Promise<ActionMapWithRequirements> {
+    if (getStoredAccessToken()) {
+      const savedMap = await actionMapsApi.create(
+        originalText.trim(),
+        title.trim() || undefined,
+        courseId,
+      );
+      setActionMaps((prev) => [savedMap, ...prev]);
+      showToast("Requirements extracted! Please review and confirm.");
+      return savedMap;
+    }
+
     const id = makeId();
     const now = new Date().toISOString();
     const newMap: ActionMapWithRequirements = {
@@ -264,8 +370,67 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       requirements: extractRequirementsFromBrief(id, originalText),
     };
     setActionMaps((prev) => [newMap, ...prev]);
-    showToast("Requirements extracted. Please review each one.");
+    showToast("Requirements extracted locally. Please review each one.");
     return newMap;
+  }
+
+  async function acceptAllAndGenerateTasks(actionmapId: string): Promise<void> {
+    const target = actionMaps.find((m) => m.id === actionmapId);
+    if (!target) return;
+
+    const toAccept = target.requirements.filter((r) => r.reviewStatus !== "rejected");
+    if (toAccept.length === 0) {
+      showToast("No non-rejected requirements to convert into tasks.");
+      return;
+    }
+
+    if (getStoredAccessToken()) {
+      const result = await actionMapsApi.review(actionmapId, {
+        generateTasks: true,
+        requirements: toAccept.map((r) => ({
+          id: r.id,
+          reviewStatus: r.reviewStatus === "edited" ? "edited" : "accepted",
+          description: r.description,
+        })),
+      });
+      setActionMaps((prev) => prev.map((m) => (m.id === actionmapId ? result.actionmap : m)));
+      if (result.createdTasks.length > 0) {
+        setTasks((prev) => {
+          const existingIds = new Set(prev.map((t) => t.id));
+          const uniqueNew = result.createdTasks.filter((t) => !existingIds.has(t.id));
+          return [...uniqueNew, ...prev];
+        });
+        showToast(`Created ${result.createdTasks.length} new tasks!`);
+      } else {
+        showToast("Requirements confirmed (tasks already exist).");
+      }
+      return;
+    }
+
+    const now = new Date().toISOString();
+    setActionMaps((prev) =>
+      prev.map((m) =>
+        m.id === actionmapId
+          ? {
+              ...m,
+              status: "confirmed",
+              updatedAt: now,
+              requirements: m.requirements.map((r) =>
+                r.reviewStatus === "rejected" ? r : { ...r, reviewStatus: "accepted", updatedAt: now },
+              ),
+            }
+          : m,
+      ),
+    );
+    for (const req of toAccept) {
+      const alreadyExists = tasks.some(
+        (t) => t.actionmapId === actionmapId && t.requirementId === req.id,
+      );
+      if (!alreadyExists) {
+        addTask(actionmapId, req.description, req.id);
+      }
+    }
+    showToast("Confirmed requirements and synced tasks!");
   }
 
   function renameActionMap(id: string, title: string) {
@@ -324,6 +489,21 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       pending_review: "Requirement marked for review.",
     };
     showToast(messages[reviewStatus]);
+
+    if (getStoredAccessToken()) {
+      void actionMapsApi
+        .review(actionmapId, {
+          generateTasks: false,
+          requirements: [
+            {
+              id: reqId,
+              reviewStatus,
+              ...(newDescription ? { description: newDescription.trim() } : {}),
+            },
+          ],
+        })
+        .catch(() => showToast("Could not sync requirement review to backend."));
+    }
   }
 
   function addTask(
@@ -332,10 +512,18 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     requirementId: string | null = null,
     dueDate: string | null = null
   ) {
+    if (
+      requirementId &&
+      tasks.some((t) => t.actionmapId === actionmapId && t.requirementId === requirementId)
+    ) {
+      showToast("Task for this requirement already exists.");
+      return;
+    }
     const now = new Date().toISOString();
+    const tempId = makeId();
     const map = actionMaps.find((m) => m.id === actionmapId);
     const next: Task = {
-      id: makeId(),
+      id: tempId,
       userId: INITIAL_COURSES[0].userId,
       courseId: map?.courseId ?? null,
       actionmapId,
@@ -349,6 +537,21 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     };
     setTasks((prev) => [...prev, next]);
     showToast("Task added to your checklist.");
+
+    if (getStoredAccessToken()) {
+      void tasksApi
+        .create({
+          title: next.title,
+          courseId: next.courseId,
+          actionmapId,
+          requirementId,
+          dueDate: next.dueDate,
+        })
+        .then((saved) => {
+          setTasks((prev) => prev.map((t) => (t.id === tempId ? saved : t)));
+        })
+        .catch(() => showToast("Could not sync task to backend."));
+    }
   }
 
   function toggleTask(taskId: string) {
@@ -365,6 +568,12 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       })
     );
     showToast(nextCompleted ? "Task marked complete." : "Task reopened.");
+
+    if (getStoredAccessToken()) {
+      void tasksApi
+        .update(taskId, { status: nextCompleted ? "completed" : "pending" })
+        .catch(() => showToast("Could not sync task status."));
+    }
   }
 
   function editTask(taskId: string, title: string) {
@@ -374,6 +583,12 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       )
     );
     showToast("Task updated.");
+
+    if (getStoredAccessToken()) {
+      void tasksApi
+        .update(taskId, { title: title.trim() })
+        .catch(() => showToast("Could not sync task update."));
+    }
   }
 
   function deleteTask(taskId: string) {
@@ -388,8 +603,9 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     processedContent?: string | null;
     sourceUrl?: string | null;
   }) {
+    const tempId = makeId();
     const next: LibraryItem = {
-      id: makeId(),
+      id: tempId,
       userId: INITIAL_COURSES[0].userId,
       itemType: input.itemType,
       title: input.title.trim(),
@@ -400,6 +616,21 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     };
     setLibrary((prev) => [next, ...prev]);
     showToast("Saved to your Learning Library.");
+
+    if (getStoredAccessToken()) {
+      void libraryApi
+        .create({
+          itemType: next.itemType,
+          title: next.title,
+          originalContent: next.originalContent,
+          processedContent: next.processedContent,
+          sourceUrl: next.sourceUrl,
+        })
+        .then((saved) => {
+          setLibrary((prev) => prev.map((item) => (item.id === tempId ? saved : item)));
+        })
+        .catch(() => showToast("Could not sync library item to backend."));
+    }
   }
 
   function updateLibraryNote(id: string, processedContent: string) {
@@ -421,10 +652,30 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     setLibrary((prev) => prev.filter((item) => item.id !== id));
     setFavouriteIds((prev) => prev.filter((x) => x !== id));
     showToast("Saved item removed.");
+
+    if (getStoredAccessToken()) {
+      void libraryApi.remove(id).catch(() => showToast("Could not delete item on backend."));
+    }
   }
 
   function updatePreferences(patch: Partial<UserPreferences>) {
     setPreferences((prev) => ({ ...prev, ...patch }));
+    if (getStoredAccessToken()) {
+      const widthMap = { narrow: 60, medium: 80, wide: 100 } as const;
+      void preferencesApi
+        .update({
+          ...(patch.fontFamily !== undefined ? { fontFamily: patch.fontFamily } : {}),
+          ...(patch.fontSize !== undefined ? { fontSize: patch.fontSize } : {}),
+          ...(patch.letterSpacing !== undefined ? { letterSpacing: patch.letterSpacing } : {}),
+          ...(patch.wordSpacing !== undefined ? { wordSpacing: patch.wordSpacing } : {}),
+          ...(patch.lineHeight !== undefined ? { lineHeight: patch.lineHeight } : {}),
+          ...(patch.textAlignment !== undefined ? { textAlignment: patch.textAlignment } : {}),
+          ...(patch.readingWidth !== undefined ? { readingWidth: widthMap[patch.readingWidth] } : {}),
+          ...(patch.rulerEnabled !== undefined ? { rulerEnabled: patch.rulerEnabled } : {}),
+          ...(patch.focusModeEnabled !== undefined ? { focusModeEnabled: patch.focusModeEnabled } : {}),
+        })
+        .catch(() => {});
+    }
   }
 
   function resetPreferences() {
@@ -440,12 +691,15 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         signIn,
+        signInWithBackend,
+        signUpWithBackend,
         signOut,
         courses,
         addCourse,
         renameCourse,
         actionMaps,
         createActionMapFromBrief,
+        acceptAllAndGenerateTasks,
         renameActionMap,
         archiveActionMap,
         reviewRequirement,

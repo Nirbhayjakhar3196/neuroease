@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   BookOpen,
   Compass,
@@ -40,6 +40,10 @@ export function DashboardLayout() {
   const { user } = useAppStore();
   const location = useLocation();
   const navigate = useNavigate();
+
+  if (!user.signedIn) {
+    return <Navigate to="/login" replace />;
+  }
 
   const initial = user.name.charAt(0).toUpperCase() || "P";
 
