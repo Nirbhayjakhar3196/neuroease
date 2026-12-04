@@ -60,6 +60,9 @@ export function OverviewPage() {
         <p>
           Create an ActionMap, review the requirements and organise what you need to do next.
         </p>
+        <Link className="install-guide-link" to="/how-it-works">
+          Need help installing the extension? Follow the guide →
+        </Link>
       </section>
 
       <div className="dashboard-grid">

@@ -508,6 +508,93 @@ select:focus-visible,
   color: var(--muted);
 }
 
+.install-guide-title {
+  margin: 12px 0;
+  font-size: clamp(32px, 4.4vw, 50px);
+}
+
+.install-guide-link {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--blue-deep);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.install-guide-link:focus-visible {
+  outline: 3px solid var(--blue-deep);
+  outline-offset: 3px;
+}
+
+.install-quick-steps {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0 0;
+  padding-left: 22px;
+  color: var(--muted);
+  line-height: 1.65;
+}
+
+.install-quick-steps li::marker,
+.install-detail-steps li::marker {
+  color: var(--blue-deep);
+  font-weight: 700;
+}
+
+.install-quick-steps strong {
+  color: var(--ink);
+}
+
+.install-note p {
+  color: var(--muted);
+  line-height: 1.65;
+}
+
+.install-platform-note {
+  font-size: 13px;
+}
+
+.install-details {
+  margin-top: 2px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.install-details summary {
+  padding: 18px 21px;
+  color: var(--blue-deep);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.install-details summary:focus-visible {
+  outline: 3px solid var(--blue-deep);
+  outline-offset: -4px;
+}
+
+.install-details[open] summary {
+  border-bottom: 1px dashed var(--line);
+}
+
+.install-details-content {
+  padding: 20px 24px 24px;
+}
+
+.install-detail-steps {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding-left: 22px;
+  line-height: 1.7;
+}
+
+.install-warning {
+  margin: 18px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
 .features-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

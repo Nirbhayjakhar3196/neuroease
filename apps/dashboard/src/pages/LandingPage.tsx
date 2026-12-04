@@ -39,6 +39,10 @@ export function LandingPage() {
           </div>
           <div className="micro">
             Your original instructions stay close. Your plan stays yours.
+            <br />
+            <Link className="install-guide-link" to="/how-it-works">
+              First time installing? Follow the step-by-step guide →
+            </Link>
           </div>
         </div>
 
