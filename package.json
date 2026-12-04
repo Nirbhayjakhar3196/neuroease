@@ -18,5 +18,8 @@
     "typecheck": "npm --workspace=@neuroease/contracts run typecheck && npm --workspace=@neuroease/backend run typecheck && npm --workspace=@neuroease/dashboard run typecheck",
     "typecheck:contracts": "npm --workspace=@neuroease/contracts run typecheck",
     "test": "npm --workspace=@neuroease/backend test && npm --workspace=neuroease-extension test"
+  },
+  "devDependencies": {
+    "rollup": "npm:@rollup/wasm-node@^4.70.0"
   }
 }
