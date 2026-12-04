@@ -1,8 +1,9 @@
 import type { ApiResponse } from "@neuroease/contracts";
 
-const API_BASE_URL =
+const RAW_API_BASE_URL =
   (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL ??
   "http://localhost:5000";
+const API_BASE_URL = RAW_API_BASE_URL.replace(/\/+$/, "");
 
 const TOKEN_STORAGE_KEY = "neuroease_access_token";
 
