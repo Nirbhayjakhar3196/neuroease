@@ -19,21 +19,28 @@ export function LoginPage() {
     ? `?redirect=${encodeURIComponent(redirectTo)}`
     : "";
 
-  const [email, setEmail] = useState("payal@university.edu");
-  const [password, setPassword] = useState("demo-password");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!email.trim() || !password.trim()) {
+    setError("");
+    if (!email.trim() || !password) {
       setError("Please enter both your email and password.");
       return;
     }
-    const displayName = email.split("@")[0] || "Payal";
-    const formatted = displayName.charAt(0).toUpperCase() + displayName.slice(1);
-    signIn(formatted, email.trim());
-    navigate(redirectTo, { replace: true });
+
+    setSubmitting(true);
+    try {
+      await signInWithBackend(email.trim(), password);
+      navigate(redirectTo, { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not sign in. Please check your credentials.");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -108,20 +115,29 @@ export function SignupPage() {
     ? `?redirect=${encodeURIComponent(redirectTo)}`
     : "";
 
-  const [name, setName] = useState("Payal");
-  const [email, setEmail] = useState("payal@university.edu");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim() || !email.trim() || password.trim().length < 6) {
+    setError("");
+    if (!name.trim() || !email.trim() || password.length < 6) {
       setError("Please add your name, a valid email, and a password of at least 6 characters.");
       return;
     }
-    signIn(name.trim(), email.trim());
-    navigate(redirectTo, { replace: true });
+
+    setSubmitting(true);
+    try {
+      await signUpWithBackend(name.trim(), email.trim(), password);
+      navigate(redirectTo, { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create your account. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (

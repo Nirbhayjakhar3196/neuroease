@@ -10,11 +10,18 @@ const READING_BACKGROUNDS = [
 ];
 
 export function AccessibilityPage() {
-  const { preferences, updatePreferences, resetPreferences, showToast } = useAppStore();
+  const {
+    preferences,
+    updatePreferences,
+    syncPreferencesToBackend,
+    resetPreferences,
+    showToast,
+  } = useAppStore();
   const [openGroup, setOpenGroup] = useState<"interface" | "reading" | "speech" | "sync">(
     "reading"
   );
   const [syncMessage, setSyncMessage] = useState("Preferences saved locally in this browser.");
+  const [syncing, setSyncing] = useState(false);
 
   function readPreviewAloud() {
     if (!("speechSynthesis" in window)) {
@@ -37,9 +44,23 @@ export function AccessibilityPage() {
     showToast("Read aloud stopped.");
   }
 
-  function handleSyncWithExtension() {
-    setSyncMessage("Preferences saved and ready to sync with the NeuroEase extension.");
-    showToast("Preferences saved and sync requested.");
+  async function handleSyncWithExtension() {
+    setSyncing(true);
+    try {
+      const synced = await syncPreferencesToBackend();
+      if (synced) {
+        setSyncMessage("Preferences saved to your NeuroEase account and ready for signed-in extension sync.");
+        showToast("Preferences synced to your account.");
+      } else {
+        setSyncMessage("Preferences saved locally in this browser. Sign in to sync with your NeuroEase account.");
+        showToast("Saved locally (sign in to sync to account).");
+      }
+    } catch {
+      setSyncMessage("Could not reach the backend server; preferences remain saved locally.");
+      showToast("Backend sync failed; saved locally.");
+    } finally {
+      setSyncing(false);
+    }
   }
 
   const widthMax =
@@ -431,8 +452,13 @@ export function AccessibilityPage() {
           <div className="eyebrow">D · PERSONALISATION CONTROLS</div>
           <p style={{ color: "var(--muted)" }}>{syncMessage}</p>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <button type="button" className="btn small" onClick={handleSyncWithExtension}>
-              Save &amp; sync with browser extension
+            <button
+              type="button"
+              className="btn small"
+              disabled={syncing}
+              onClick={() => void handleSyncWithExtension()}
+            >
+              {syncing ? "Syncing..." : "Save & sync with account"}
             </button>
             <button type="button" className="btn secondary small" onClick={resetPreferences}>
               Restore all defaults

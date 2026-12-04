@@ -1,10 +1,12 @@
 import { Link, useNavigate } from "react-router-dom";
 import { useAppStore } from "../hooks/useAppStore";
+import { getStoredAccessToken } from "../services/api/client";
 import type { ThemeName } from "../services/mockData";
 
 export function SettingsPage() {
   const { user, updateDisplayName, signOut, preferences, updatePreferences, showToast } = useAppStore();
   const navigate = useNavigate();
+  const hasBackendToken = Boolean(getStoredAccessToken());
 
   function handleEditProfile() {
     const next = window.prompt("Update your display name:", user.name);
@@ -80,7 +82,13 @@ export function SettingsPage() {
           <button
             type="button"
             className="btn secondary small"
-            onClick={() => showToast("All demo data is stored locally in this browser.")}
+            onClick={() =>
+              showToast(
+                hasBackendToken
+                  ? "Connected to your NeuroEase backend session."
+                  : "Signed in locally without a backend session token.",
+              )
+            }
           >
             Check status
           </button>
