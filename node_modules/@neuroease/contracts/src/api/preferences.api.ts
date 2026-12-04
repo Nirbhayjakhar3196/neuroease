@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { IsoDateTimeSchema, UuidSchema } from "../common/primitives";
-import { createApiResponseSchema } from "../common/response";
+import { IsoDateTimeSchema, UuidSchema } from "../common/primitives.js";
+import { createApiResponseSchema } from "../common/response.js";
 
 export const TextAlignmentSchema = z.enum(["left", "justify", "center"]);
 export type TextAlignment = z.infer<typeof TextAlignmentSchema>;
