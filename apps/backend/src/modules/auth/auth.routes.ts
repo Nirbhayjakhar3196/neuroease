@@ -38,20 +38,22 @@ function readCookie(req: Request, name: string): string | null {
 }
 
 function setRefreshCookie(res: Response, refreshToken: string): void {
+  const isProd = env.NODE_ENV === "production";
   res.cookie(REFRESH_COOKIE_NAME, refreshToken, {
     httpOnly: true,
-    sameSite: "lax",
-    secure: env.NODE_ENV === "production",
+    sameSite: isProd ? "none" : "lax",
+    secure: isProd,
     path: "/api/auth",
     maxAge: REFRESH_COOKIE_MAX_AGE_MS,
   });
 }
 
 function clearRefreshCookie(res: Response): void {
+  const isProd = env.NODE_ENV === "production";
   res.clearCookie(REFRESH_COOKIE_NAME, {
     httpOnly: true,
-    sameSite: "lax",
-    secure: env.NODE_ENV === "production",
+    sameSite: isProd ? "none" : "lax",
+    secure: isProd,
     path: "/api/auth",
   });
 }

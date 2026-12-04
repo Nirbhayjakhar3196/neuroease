@@ -9,6 +9,10 @@
     "rollup": "npm:@rollup/wasm-node@^4.40.0"
   },
   "scripts": {
+    "build:contracts": "npm --workspace=@neuroease/contracts run build",
+    "build:backend": "npm --workspace=@neuroease/contracts run build && npm --workspace=@neuroease/backend run build",
+    "build:dashboard": "npm --workspace=@neuroease/contracts run build && npm --workspace=@neuroease/dashboard run build",
+    "start:backend": "npm --workspace=@neuroease/backend run start",
     "typecheck:contracts": "npm --workspace=@neuroease/contracts run typecheck"
   }
 }

@@ -19,8 +19,8 @@ export function LoginPage() {
     ? `?redirect=${encodeURIComponent(redirectTo)}`
     : "";
 
-  const [email, setEmail] = useState("payal@university.edu");
-  const [password, setPassword] = useState("demo-password");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -30,10 +30,21 @@ export function LoginPage() {
       setError("Please enter both your email and password.");
       return;
     }
-    const displayName = email.split("@")[0] || "Payal";
-    const formatted = displayName.charAt(0).toUpperCase() + displayName.slice(1);
-    signIn(formatted, email.trim());
-    navigate(redirectTo, { replace: true });
+    setError("");
+    setSubmitting(true);
+    try {
+      await signInWithBackend(email.trim(), password);
+      navigate(redirectTo, { replace: true });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Sign in failed.";
+      setError(
+        msg.toLowerCase().includes("invalid login")
+          ? "Account not registered or wrong password. Please create an account first."
+          : msg,
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -108,8 +119,8 @@ export function SignupPage() {
     ? `?redirect=${encodeURIComponent(redirectTo)}`
     : "";
 
-  const [name, setName] = useState("Payal");
-  const [email, setEmail] = useState("payal@university.edu");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -120,8 +131,16 @@ export function SignupPage() {
       setError("Please add your name, a valid email, and a password of at least 6 characters.");
       return;
     }
-    signIn(name.trim(), email.trim());
-    navigate(redirectTo, { replace: true });
+    setError("");
+    setSubmitting(true);
+    try {
+      await signUpWithBackend(name.trim(), email.trim(), password);
+      navigate(redirectTo, { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create account.");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
