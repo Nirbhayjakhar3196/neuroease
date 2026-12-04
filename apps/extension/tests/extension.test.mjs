@@ -353,7 +353,7 @@ describe('Backend API client envelope & error handling', () => {
     const { ExplainDataSchema } = await viteServer.ssrLoadModule('@neuroease/contracts');
     const originalFetch = globalThis.fetch;
     globalThis.fetch = async (url, init) => {
-      assert.equal(url, 'http://localhost:5000/api/v1/understand/explain');
+      assert.equal(url, 'https://neuroease-2.onrender.com/api/v1/understand/explain');
       assert.equal(init.method, 'POST');
       return new Response(
         JSON.stringify({

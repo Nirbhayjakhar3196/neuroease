@@ -8,6 +8,6 @@ export default defineConfig({
     description:
       'Accessible reading tools, contextual understanding, and ActionMap planning for students.',
     permissions: ['storage'],
-    host_permissions: ['http://localhost/*', 'http://127.0.0.1/*'],
+    host_permissions: ['https://neuroease-2.onrender.com/*'],
   },
 });

@@ -896,6 +896,13 @@ select:focus-visible,
   color: var(--muted);
 }
 
+.welcome-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .hello-banner {
   background: #dce9e5;
   padding: 24px 27px;
