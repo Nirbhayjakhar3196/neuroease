@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import type {
   ActionMapRequirement,
   ActionMapWithRequirements,
@@ -11,10 +11,7 @@ import type {
 import {
   DEFAULT_PREFERENCES,
   normaliseTheme,
-  INITIAL_ACTIONMAPS,
   INITIAL_COURSES,
-  INITIAL_LIBRARY,
-  INITIAL_TASKS,
   type UserPreferences,
 } from "../services/mockData";
 import {
@@ -89,6 +86,7 @@ interface AppStoreContextValue {
 
   preferences: UserPreferences;
   updatePreferences: (patch: Partial<UserPreferences>) => void;
+  syncPreferencesToBackend: () => Promise<boolean>;
   resetPreferences: () => void;
 
   toastMessage: string | null;
@@ -190,6 +188,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     return { ...merged, theme: normaliseTheme(merged.theme) };
   });
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const authEpochRef = useRef(0);
 
   // Persist workspace data locally so refreshing the browser keeps changes.
   useEffect(() => {
@@ -242,11 +241,13 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   }, [toastMessage]);
 
   function clearWorkspaceState() {
+    authEpochRef.current += 1;
     setCourses([]);
     setActionMaps([]);
     setTasks([]);
     setLibrary([]);
     setFavouriteIds([]);
+    setPreferences(DEFAULT_PREFERENCES);
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch {
@@ -254,11 +255,14 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  async function syncFromBackend() {
-    if (!getStoredAccessToken()) return;
+  async function syncFromBackend(): Promise<boolean> {
+    const tokenAtStart = getStoredAccessToken();
+    const authEpoch = authEpochRef.current;
+    if (!tokenAtStart) return false;
     try {
-      const [remoteCourses, remoteMaps, remoteTasks, remoteLibrary, remotePrefs] =
+      const [meRes, remoteCourses, remoteMaps, remoteTasks, remoteLibrary, remotePrefs] =
         await Promise.all([
+          authApi.me(),
           coursesApi.list(),
           actionMapsApi.list(),
           tasksApi.list(),
@@ -269,6 +273,23 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       const detailedMaps = await Promise.all(
         remoteMaps.map((m) => actionMapsApi.getById(m.id)),
       );
+
+      if (
+        authEpoch !== authEpochRef.current ||
+        tokenAtStart !== getStoredAccessToken()
+      ) {
+        return false;
+      }
+
+      if (meRes.user.email) {
+        const prefix = meRes.user.email.split("@")[0] || "Student";
+        setUser((prev) => ({
+          name: prev.name && prev.name !== "Payal" ? prev.name : prefix.charAt(0).toUpperCase() + prefix.slice(1),
+          email: meRes.user.email ?? prev.email,
+          signedIn: true,
+          explicitlySignedIn: true,
+        }));
+      }
 
       setCourses(remoteCourses);
       setActionMaps(detailedMaps);
@@ -282,6 +303,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         wordSpacing: remotePrefs.wordSpacing,
         lineHeight: remotePrefs.lineHeight,
         textAlignment: remotePrefs.textAlignment,
+        ...(remotePrefs.backgroundColour ? { readingBg: remotePrefs.backgroundColour } : {}),
+        ...(remotePrefs.textColour ? { readingTextColor: remotePrefs.textColour } : {}),
         readingWidth:
           typeof remotePrefs.readingWidth === "number"
             ? remotePrefs.readingWidth <= 65
@@ -293,20 +316,26 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         rulerEnabled: remotePrefs.rulerEnabled,
         focusModeEnabled: remotePrefs.focusModeEnabled,
       }));
-    } catch (err) {
-      if (err instanceof ApiClientError && err.status === 401) {
-        setStoredAccessToken(null);
-        clearWorkspaceState();
-        setUser({ name: "", email: "", signedIn: false });
-        showToast("Your session expired. Please sign in again.");
+      return true;
+    } catch (error) {
+      if (authEpoch !== authEpochRef.current) return false;
+      if (!getStoredAccessToken()) {
+        setUser({ name: "", email: "", signedIn: false, explicitlySignedIn: false });
+        return false;
       }
+      const message =
+        error instanceof ApiClientError && error.status === 401
+          ? "Your sign-in is saved, but the session could not be checked. Check your connection and try again."
+          : "Could not sync your workspace. Your sign-in is saved; check your connection and try again.";
+      showToast(message);
+      return false;
     }
   }
 
   useEffect(() => {
     setOnSessionExpired(() => {
       clearWorkspaceState();
-      setUser({ name: "", email: "", signedIn: false });
+      setUser({ name: "", email: "", signedIn: false, explicitlySignedIn: false });
       showToast("Your session expired. Please sign in again.");
     });
     void syncFromBackend();
@@ -326,25 +355,42 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     clearWorkspaceState();
     const displayName = email.split("@")[0] || "Student";
     const formatted = displayName.charAt(0).toUpperCase() + displayName.slice(1);
-    setUser({ name: formatted, email: session.user.email ?? email, signedIn: true });
-    await syncFromBackend();
-    showToast("Signed in and synced with backend.");
+    setUser({
+      name: formatted,
+      email: session.user.email ?? email,
+      signedIn: true,
+      explicitlySignedIn: true,
+    });
+    const synced = await syncFromBackend();
+    showToast(
+      synced
+        ? "Signed in and synced with backend."
+        : "Signed in, but your workspace could not sync. Check your connection and try again.",
+    );
   }
 
   async function signUpWithBackend(name: string, email: string, password: string) {
     const session = await authApi.signup(email, password, name);
     clearWorkspaceState();
-    setUser({ name: name.trim() || "Student", email: session.user.email ?? email, signedIn: true });
-    await syncFromBackend();
-    showToast("Account created and workspace synced.");
+    setUser({
+      name: name.trim() || "Student",
+      email: session.user.email ?? email,
+      signedIn: true,
+      explicitlySignedIn: true,
+    });
+    const synced = await syncFromBackend();
+    showToast(
+      synced
+        ? "Account created and workspace synced."
+        : "Account created, but your workspace could not sync. Check your connection and try again.",
+    );
   }
 
   function signOut() {
     void authApi.logout();
     setStoredAccessToken(null);
     clearWorkspaceState();
-    setUser({ name: "", email: "", signedIn: false });
-    setUser((prev) => ({ ...prev, signedIn: false, explicitlySignedIn: false }));
+    setUser({ name: "", email: "", signedIn: false, explicitlySignedIn: false });
     showToast("Signed out.");
   }
 
@@ -474,12 +520,20 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   }
 
   function renameActionMap(id: string, title: string) {
+    const trimmed = title.trim();
+    if (!trimmed) return;
     setActionMaps((prev) =>
       prev.map((m) =>
-        m.id === id ? { ...m, title: title.trim(), updatedAt: new Date().toISOString() } : m
+        m.id === id ? { ...m, title: trimmed, updatedAt: new Date().toISOString() } : m
       )
     );
     showToast("ActionMap renamed.");
+
+    if (getStoredAccessToken()) {
+      void actionMapsApi
+        .update(id, { title: trimmed })
+        .catch(() => showToast("Could not sync ActionMap rename to backend."));
+    }
   }
 
   function archiveActionMap(id: string) {
@@ -489,6 +543,12 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       )
     );
     showToast("ActionMap archived.");
+
+    if (getStoredAccessToken()) {
+      void actionMapsApi
+        .update(id, { status: "archived" })
+        .catch(() => showToast("Could not sync ActionMap archive to backend."));
+    }
   }
 
   function reviewRequirement(
@@ -698,30 +758,55 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  function toBackendPrefsPayload(patch: Partial<UserPreferences>) {
+    const widthMap = { narrow: 60, medium: 80, wide: 100 } as const;
+    const isHex = (v: string | undefined) => typeof v === "string" && /^#[0-9A-Fa-f]{6}$/.test(v);
+
+    return {
+      ...(patch.fontFamily !== undefined ? { fontFamily: patch.fontFamily } : {}),
+      ...(patch.fontSize !== undefined
+        ? { fontSize: Math.min(32, Math.max(12, patch.fontSize)) }
+        : {}),
+      ...(patch.letterSpacing !== undefined
+        ? { letterSpacing: Math.min(0.5, Math.max(0, patch.letterSpacing)) }
+        : {}),
+      ...(patch.wordSpacing !== undefined
+        ? { wordSpacing: Math.min(1, Math.max(0, patch.wordSpacing)) }
+        : {}),
+      ...(patch.lineHeight !== undefined
+        ? { lineHeight: Math.min(3, Math.max(1, patch.lineHeight)) }
+        : {}),
+      ...(patch.textAlignment !== undefined ? { textAlignment: patch.textAlignment } : {}),
+      ...(isHex(patch.readingTextColor) ? { textColour: patch.readingTextColor } : {}),
+      ...(isHex(patch.readingBg) ? { backgroundColour: patch.readingBg } : {}),
+      ...(patch.readingWidth !== undefined ? { readingWidth: widthMap[patch.readingWidth] } : {}),
+      ...(patch.rulerEnabled !== undefined ? { rulerEnabled: patch.rulerEnabled } : {}),
+      ...(patch.focusModeEnabled !== undefined ? { focusModeEnabled: patch.focusModeEnabled } : {}),
+    };
+  }
+
   function updatePreferences(patch: Partial<UserPreferences>) {
     setPreferences((prev) => ({ ...prev, ...patch }));
     if (getStoredAccessToken()) {
-      const widthMap = { narrow: 60, medium: 80, wide: 100 } as const;
-      void preferencesApi
-        .update({
-          ...(patch.fontFamily !== undefined ? { fontFamily: patch.fontFamily } : {}),
-          ...(patch.fontSize !== undefined ? { fontSize: patch.fontSize } : {}),
-          ...(patch.letterSpacing !== undefined ? { letterSpacing: patch.letterSpacing } : {}),
-          ...(patch.wordSpacing !== undefined ? { wordSpacing: patch.wordSpacing } : {}),
-          ...(patch.lineHeight !== undefined ? { lineHeight: patch.lineHeight } : {}),
-          ...(patch.textAlignment !== undefined ? { textAlignment: patch.textAlignment } : {}),
-          ...(patch.readingWidth !== undefined ? { readingWidth: widthMap[patch.readingWidth] } : {}),
-          ...(patch.rulerEnabled !== undefined ? { rulerEnabled: patch.rulerEnabled } : {}),
-          ...(patch.focusModeEnabled !== undefined ? { focusModeEnabled: patch.focusModeEnabled } : {}),
-        })
-        .catch(() => {});
+      void preferencesApi.update(toBackendPrefsPayload(patch)).catch(() => {});
     }
+  }
+
+  async function syncPreferencesToBackend(): Promise<boolean> {
+    if (!getStoredAccessToken()) {
+      return false;
+    }
+    await preferencesApi.update(toBackendPrefsPayload(preferences));
+    return true;
   }
 
   function resetPreferences() {
     setPreferences(DEFAULT_PREFERENCES);
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
+    }
+    if (getStoredAccessToken()) {
+      void preferencesApi.update(toBackendPrefsPayload(DEFAULT_PREFERENCES)).catch(() => {});
     }
     showToast("Preferences restored to defaults.");
   }
@@ -757,6 +842,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         deleteLibraryItem,
         preferences,
         updatePreferences,
+        syncPreferencesToBackend,
         resetPreferences,
         toastMessage,
         showToast,

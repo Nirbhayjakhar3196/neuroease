@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { DownloadExtensionButton } from "../components/DownloadExtensionButton";
 import { EmptyState } from "../components/StateFeedback";
 import { StatusBadge } from "../components/StatusBadge";
 import { useAppStore } from "../hooks/useAppStore";
@@ -40,13 +41,16 @@ export function OverviewPage() {
           </h1>
           <p>Let&apos;s make the next step feel a little clearer.</p>
         </div>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => navigate("/app/action-maps/new")}
-        >
-          ＋ Create ActionMap
-        </button>
+        <div className="welcome-actions">
+          <DownloadExtensionButton />
+          <button
+            type="button"
+            className="btn"
+            onClick={() => navigate("/app/action-maps/new")}
+          >
+            ＋ Create ActionMap
+          </button>
+        </div>
       </div>
 
       {/* Main USP Banner (required at top of Overview) */}
@@ -56,6 +60,9 @@ export function OverviewPage() {
         <p>
           Create an ActionMap, review the requirements and organise what you need to do next.
         </p>
+        <Link className="install-guide-link" to="/how-it-works">
+          Need help installing the extension? Follow the guide →
+        </Link>
       </section>
 
       <div className="dashboard-grid">

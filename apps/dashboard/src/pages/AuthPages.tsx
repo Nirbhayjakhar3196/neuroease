@@ -26,11 +26,11 @@ export function LoginPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!email.trim() || !password.trim()) {
+    setError("");
+    if (!email.trim() || !password) {
       setError("Please enter both your email and password.");
       return;
     }
-    setError("");
     setSubmitting(true);
     try {
       await signInWithBackend(email.trim(), password);
@@ -127,17 +127,17 @@ export function SignupPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim() || !email.trim() || password.trim().length < 6) {
+    setError("");
+    if (!name.trim() || !email.trim() || password.length < 6) {
       setError("Please add your name, a valid email, and a password of at least 6 characters.");
       return;
     }
-    setError("");
     setSubmitting(true);
     try {
       await signUpWithBackend(name.trim(), email.trim(), password);
       navigate(redirectTo, { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create account.");
+      setError(err instanceof Error ? err.message : "Could not create your account. Please try again.");
     } finally {
       setSubmitting(false);
     }

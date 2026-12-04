@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { DownloadExtensionButton } from "../components/DownloadExtensionButton";
 import { useAppStore } from "../hooks/useAppStore";
 
 function authTarget(signedIn: boolean, destination: string, authMode: "login" | "signup" = "login") {
@@ -31,12 +32,17 @@ export function LandingPage() {
             >
               Create an ActionMap ✦
             </Link>
+            <DownloadExtensionButton />
             <a className="btn secondary" href="#how">
               Explore how it works ↓
             </a>
           </div>
           <div className="micro">
             Your original instructions stay close. Your plan stays yours.
+            <br />
+            <Link className="install-guide-link" to="/how-it-works">
+              First time installing? Follow the step-by-step guide →
+            </Link>
           </div>
         </div>
 

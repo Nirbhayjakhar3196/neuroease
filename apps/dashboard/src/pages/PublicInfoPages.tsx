@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { ExtensionInstallGuide } from "../components/ExtensionInstallGuide";
 import { useAppStore } from "../hooks/useAppStore";
 
 const STEPS = [
@@ -48,41 +49,44 @@ export function HowItWorksPage() {
   const { user } = useAppStore();
 
   return (
-    <section className="paper-section">
-      <div className="section-inner">
-        <div className="section-head">
-          <div className="kicker">HOW IT WORKS</div>
-          <h1>From assignment brief to calm next steps.</h1>
-          <p>
-            Follow the eight-step student workflow connecting the NeuroEase browser extension
-            and student dashboard.
-          </p>
-        </div>
+    <>
+      <ExtensionInstallGuide />
+      <section className="paper-section">
+        <div className="section-inner">
+          <div className="section-head">
+            <div className="kicker">HOW IT WORKS</div>
+            <h2>From assignment brief to calm next steps.</h2>
+            <p>
+              Follow the eight-step student workflow connecting the NeuroEase browser extension
+              and student dashboard.
+            </p>
+          </div>
 
-        <div className="two-grid">
-          {STEPS.map((step) => (
-            <article key={step.num} className="panel">
-              <div className="eyebrow">STEP {step.num}</div>
-              <h3>{step.title}</h3>
-              <p style={{ color: "var(--muted)", marginBottom: 0 }}>{step.text}</p>
-            </article>
-          ))}
-        </div>
+          <div className="two-grid">
+            {STEPS.map((step) => (
+              <article key={step.num} className="panel">
+                <div className="eyebrow">STEP {step.num}</div>
+                <h3>{step.title}</h3>
+                <p style={{ color: "var(--muted)", marginBottom: 0 }}>{step.text}</p>
+              </article>
+            ))}
+          </div>
 
-        <div style={{ marginTop: 28 }}>
-          <Link
-            className="btn"
-            to={
-              user.signedIn
-                ? "/app/action-maps/new"
-                : "/login?redirect=%2Fapp%2Faction-maps%2Fnew"
-            }
-          >
-            Try creating an ActionMap ✦
-          </Link>
+          <div style={{ marginTop: 28 }}>
+            <Link
+              className="btn"
+              to={
+                user.signedIn
+                  ? "/app/action-maps/new"
+                  : "/login?redirect=%2Fapp%2Faction-maps%2Fnew"
+              }
+            >
+              Try creating an ActionMap ✦
+            </Link>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </>
   );
 }
 
