@@ -172,11 +172,9 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       name: "",
       email: "",
       signedIn: false,
-      explicitlySignedIn: false,
     };
   });
   const [courses, setCourses] = useState<Course[]>(initialAuthenticated ? (saved?.courses ?? []) : []);
-  const [authReady] = useState(true);
   const [actionMaps, setActionMaps] = useState<ActionMapWithRequirements[]>(
     initialAuthenticated ? (saved?.actionMaps ?? []) : []
   );
@@ -818,7 +816,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         updateDisplayName,
-        authReady,
+        authReady: true,
         signInWithBackend,
         signUpWithBackend,
         signOut,

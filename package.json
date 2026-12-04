@@ -5,10 +5,18 @@
     "apps/*",
     "packages/*"
   ],
-  "overrides": {
-    "rollup": "npm:@rollup/wasm-node@^4.40.0"
-  },
   "scripts": {
-    "typecheck:contracts": "npm --workspace=@neuroease/contracts run typecheck"
+    "build": "npm run build:backend && npm --workspace=@neuroease/dashboard run build",
+    "build:contracts": "npm --workspace=@neuroease/contracts run build",
+    "build:backend": "npm --workspace=@neuroease/contracts run build && npm --workspace=@neuroease/backend run build",
+    "build:dashboard": "npm --workspace=@neuroease/contracts run build && npm --workspace=@neuroease/dashboard run build",
+    "build:extension": "npm --workspace=@neuroease/contracts run build && npm --workspace=neuroease-extension run build",
+    "start:backend": "npm --workspace=@neuroease/backend run start",
+    "typecheck": "npm --workspace=@neuroease/contracts run typecheck && npm --workspace=@neuroease/backend run typecheck && npm --workspace=@neuroease/dashboard run typecheck",
+    "typecheck:contracts": "npm --workspace=@neuroease/contracts run typecheck",
+    "test": "npm --workspace=@neuroease/backend test && npm --workspace=neuroease-extension test"
+  },
+  "devDependencies": {
+    "rollup": "npm:@rollup/wasm-node@^4.70.0"
   }
 }

@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { SafeUrlSchema } from "../common/primitives";
-import { createApiResponseSchema } from "../common/response";
+import { SafeUrlSchema } from "../common/primitives.js";
+import { createApiResponseSchema } from "../common/response.js";
 
 export const UnderstandActionSchema = z.enum(["explain", "vocabulary"]);
 export type UnderstandAction = z.infer<typeof UnderstandActionSchema>;

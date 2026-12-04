@@ -31,13 +31,17 @@ export function LoginPage() {
       setError("Please enter both your email and password.");
       return;
     }
-
     setSubmitting(true);
     try {
       await signInWithBackend(email.trim(), password);
       navigate(redirectTo, { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not sign in. Please check your credentials.");
+      const msg = err instanceof Error ? err.message : "Sign in failed.";
+      setError(
+        msg.toLowerCase().includes("invalid login")
+          ? "Account not registered or wrong password. Please create an account first."
+          : msg,
+      );
     } finally {
       setSubmitting(false);
     }
@@ -128,7 +132,6 @@ export function SignupPage() {
       setError("Please add your name, a valid email, and a password of at least 6 characters.");
       return;
     }
-
     setSubmitting(true);
     try {
       await signUpWithBackend(name.trim(), email.trim(), password);

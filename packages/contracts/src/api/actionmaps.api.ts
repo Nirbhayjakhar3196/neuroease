@@ -5,10 +5,10 @@ import {
   ActionMapStatusSchema,
   ActionMapWithRequirementsSchema,
   RequirementReviewStatusSchema,
-} from "../actionmaps/actionmap.schema";
-import { SafeUrlSchema, UuidSchema } from "../common/primitives";
-import { createApiResponseSchema } from "../common/response";
-import { TaskSchema } from "./tasks.api";
+} from "../actionmaps/actionmap.schema.js";
+import { SafeUrlSchema, UuidSchema } from "../common/primitives.js";
+import { createApiResponseSchema } from "../common/response.js";
+import { TaskSchema } from "./tasks.api.js";
 
 export const ActionMapSourceSchema = z.object({
   title: z.string().trim().max(200).optional(),

@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { IsoDateTimeSchema, SafeUrlSchema, UuidSchema } from "../common/primitives";
-import { createApiResponseSchema } from "../common/response";
+import { IsoDateTimeSchema, SafeUrlSchema, UuidSchema } from "../common/primitives.js";
+import { createApiResponseSchema } from "../common/response.js";
 
 export const LibraryItemTypeSchema = z.enum([
   "vocabulary",
