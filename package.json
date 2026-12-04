@@ -5,9 +5,6 @@
     "apps/*",
     "packages/*"
   ],
-  "overrides": {
-    "rollup": "npm:@rollup/wasm-node@^4.40.0"
-  },
   "scripts": {
     "build": "npm run build:backend && npm --workspace=@neuroease/dashboard run build",
     "build:contracts": "npm --workspace=@neuroease/contracts run build",
