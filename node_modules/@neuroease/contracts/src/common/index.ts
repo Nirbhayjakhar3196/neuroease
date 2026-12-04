@@ -1,2 +1,2 @@
-export * from "./primitives";
-export * from "./response";
+export * from "./primitives.js";
+export * from "./response.js";

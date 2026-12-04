@@ -1,1 +1,1 @@
-export * from "./actionmap.schema";
+export * from "./actionmap.schema.js";

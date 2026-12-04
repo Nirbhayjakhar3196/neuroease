@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { IsoDateTimeSchema, SafeUrlSchema, UuidSchema } from "../common/primitives";
+import { IsoDateTimeSchema, SafeUrlSchema, UuidSchema } from "../common/primitives.js";
 
 export const RequirementTypeSchema = z.enum([
   "deliverable",

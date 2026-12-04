@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { IsoDateTimeSchema, UuidSchema } from "../common/primitives";
-import { createApiResponseSchema } from "../common/response";
+import { IsoDateTimeSchema, UuidSchema } from "../common/primitives.js";
+import { createApiResponseSchema } from "../common/response.js";
 
 export const TaskStatusSchema = z.enum(["pending", "in_progress", "completed"]);
 export type TaskStatus = z.infer<typeof TaskStatusSchema>;
