@@ -1,7 +1,7 @@
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
-import { env } from "./config/env";
+import { env, normalizeOrigin } from "./config/env";
 import { errorHandler, notFoundHandler } from "./middleware/error.middleware";
 import { requestIdMiddleware } from "./middleware/requestId.middleware";
 import { apiRouter } from "./routes";
@@ -19,12 +19,13 @@ export function createApp() {
           callback(null, true);
           return;
         }
-        if (env.corsOriginsList.includes(origin)) {
+        const normalizedOrigin = normalizeOrigin(origin);
+        if (env.corsOriginsList.includes(normalizedOrigin)) {
           callback(null, true);
           return;
         }
-        if (origin.startsWith("chrome-extension://")) {
-          const extId = origin.slice("chrome-extension://".length);
+        if (normalizedOrigin.startsWith("chrome-extension://")) {
+          const extId = normalizedOrigin.slice("chrome-extension://".length);
           if (env.allowedExtensionIds.length > 0) {
             if (env.allowedExtensionIds.includes(extId)) {
               callback(null, true);
@@ -35,9 +36,12 @@ export function createApp() {
             return;
           }
         }
-        callback(new Error(`Origin ${origin} not allowed by CORS`));
+        callback(null, false);
       },
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      allowedHeaders: ["Content-Type", "Authorization"],
       credentials: true,
+      optionsSuccessStatus: 204,
     }),
   );
 
